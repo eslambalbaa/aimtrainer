@@ -20,7 +20,8 @@ struct RuntimePaths {
 inline bool is_workspace_root(const std::filesystem::path& dir) noexcept {
     std::error_code ec;
     return std::filesystem::is_directory(dir / "scenarios", ec) &&
-           std::filesystem::is_directory(dir / "assets", ec);
+           std::filesystem::is_directory(dir / "assets", ec) &&
+           std::filesystem::is_directory(dir / "playlists", ec);
 }
 
 inline bool has_compiled_shaders(const std::filesystem::path& dir) noexcept {
@@ -41,7 +42,10 @@ inline RuntimePaths resolve_runtime_paths(const char* argv0,
         exe_dir = std::filesystem::weakly_canonical(std::filesystem::path(argv0), ec).parent_path();
     }
 
-    if (!cwd.empty() && is_workspace_root(cwd)) {
+    // Prefer the executable's own directory first so standalone bundles work regardless of CWD.
+    if (!exe_dir.empty() && is_workspace_root(exe_dir)) {
+        paths.workspace_root = exe_dir;
+    } else if (!cwd.empty() && is_workspace_root(cwd)) {
         paths.workspace_root = cwd;
     } else if (!exe_dir.empty()) {
         std::filesystem::path probe = exe_dir;

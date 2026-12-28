@@ -45,6 +45,12 @@ target_link_libraries(aimtrainer
 
 aimtrainer_apply_strict_warnings(aimtrainer)
 
+# Link C/C++/winpthread runtimes statically on MinGW so standalone installed bundles run
+# directly from Windows Explorer without requiring MSYS2 DLLs on PATH.
+if(MINGW)
+    target_link_options(aimtrainer PRIVATE -static)
+endif()
+
 # Mirror compiled SPIR-V shaders alongside the executable so launching from any
 # working directory resolves shaders without relying on external paths.
 add_custom_command(TARGET aimtrainer POST_BUILD
@@ -53,4 +59,21 @@ add_custom_command(TARGET aimtrainer POST_BUILD
         "${CMAKE_BINARY_DIR}/shaders"
         "$<TARGET_FILE_DIR:aimtrainer>/shaders"
     COMMENT "Staging compiled SPIR-V shaders next to aimtrainer executable"
+)
+
+install(TARGETS aimtrainer
+    RUNTIME DESTINATION .
+)
+install(DIRECTORY "${CMAKE_BINARY_DIR}/shaders/"
+    DESTINATION shaders
+    FILES_MATCHING PATTERN "*.spv"
+)
+install(DIRECTORY "${CMAKE_SOURCE_DIR}/assets/"
+    DESTINATION assets
+)
+install(DIRECTORY "${CMAKE_SOURCE_DIR}/scenarios/"
+    DESTINATION scenarios
+)
+install(DIRECTORY "${CMAKE_SOURCE_DIR}/playlists/"
+    DESTINATION playlists
 )
