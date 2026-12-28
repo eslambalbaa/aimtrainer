@@ -1,0 +1,129 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://aimtrainer.local/schemas/scenario.schema.json",
+  "title": "Aim Trainer Scenario Definition",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "id", "name", "mode", "duration_seconds", "targets"],
+  "properties": {
+    "schema_version": { "type": "integer", "const": 1 },
+    "id": { "type": "string", "pattern": "^[a-z0-9_\\-]+$" },
+    "name": { "type": "string", "minLength": 1 },
+    "description": { "type": "string" },
+    "author": { "type": "string" },
+    "tags": { "type": "array", "items": { "type": "string" } },
+    "mode": { "type": "string", "enum": ["clicking", "tracking", "switching"] },
+    "duration_seconds": { "type": "number", "exclusiveMinimum": 0 },
+    "countdown_seconds": { "type": "number", "minimum": 0, "default": 3.0 },
+    "arena": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "model_asset": { "type": "string" },
+        "room_half_extents": { "$ref": "#/$defs/vec3" },
+        "player_spawn": { "$ref": "#/$defs/vec3" },
+        "player_initial_yaw_deg": { "type": "number", "default": 0.0 },
+        "player_initial_pitch_deg": { "type": "number", "default": 0.0 },
+        "allow_player_movement": { "type": "boolean", "default": false }
+      }
+    },
+    "weapon": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "automatic": { "type": "boolean", "default": false },
+        "fire_rate_hz": { "type": "number", "exclusiveMinimum": 0, "default": 10.0 },
+        "damage_per_hit": { "type": "number", "exclusiveMinimum": 0, "default": 1.0 },
+        "continuous_beam": { "type": "boolean", "default": false },
+        "spread_rad": { "type": "number", "minimum": 0, "default": 0.0 },
+        "magazine_size": { "type": "integer", "minimum": 0, "default": 0 },
+        "reload_time_s": { "type": "number", "minimum": 0, "default": 0.0 }
+      }
+    },
+    "spawn": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "pattern": { "type": "string", "enum": ["random_volume", "grid", "arc", "fixed_points"], "default": "random_volume" },
+        "volume_min": { "$ref": "#/$defs/vec3" },
+        "volume_max": { "$ref": "#/$defs/vec3" },
+        "grid_cols": { "type": "integer", "minimum": 1, "default": 4 },
+        "grid_rows": { "type": "integer", "minimum": 1, "default": 4 },
+        "grid_spacing": { "type": "number", "exclusiveMinimum": 0, "default": 1.2 },
+        "min_target_separation": { "type": "number", "minimum": 0, "default": 0.6 },
+        "simultaneous_targets": { "type": "integer", "minimum": 1, "default": 3 },
+        "respawn_delay_s": { "type": "number", "minimum": 0, "default": 0.0 },
+        "fixed_points": { "type": "array", "items": { "$ref": "#/$defs/vec3" } }
+      }
+    },
+    "scoring": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "points_per_hit": { "type": "number", "default": 100.0 },
+        "points_per_kill": { "type": "number", "default": 0.0 },
+        "points_per_miss": { "type": "number", "default": 0.0 },
+        "points_per_second_on_target": { "type": "number", "default": 100.0 },
+        "multiply_by_accuracy": { "type": "boolean", "default": true }
+      }
+    },
+    "targets": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "movement"],
+        "properties": {
+          "id": { "type": "string", "minLength": 1 },
+          "shape": { "type": "string", "enum": ["sphere", "capsule", "mesh"], "default": "sphere" },
+          "radius": { "type": "number", "exclusiveMinimum": 0, "default": 0.35 },
+          "half_height": { "type": "number", "minimum": 0, "default": 0.45 },
+          "mesh_asset": { "type": "string" },
+          "max_hp": { "type": "number", "exclusiveMinimum": 0, "default": 1.0 },
+          "hp_regen_per_sec": { "type": "number", "minimum": 0, "default": 0.0 },
+          "regen_delay_s": { "type": "number", "minimum": 0, "default": 0.0 },
+          "color": { "$ref": "#/$defs/vec4" },
+          "spawn_weight": { "type": "number", "exclusiveMinimum": 0, "default": 1.0 },
+          "movement": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["type"],
+            "properties": {
+              "type": { "type": "string", "minLength": 1 },
+              "speed_min": { "type": "number", "minimum": 0, "default": 0.0 },
+              "speed_max": { "type": "number", "minimum": 0, "default": 0.0 },
+              "acceleration": { "type": "number", "minimum": 0, "default": 25.0 },
+              "direction_change_min_s": { "type": "number", "minimum": 0, "default": 0.4 },
+              "direction_change_max_s": { "type": "number", "minimum": 0, "default": 1.4 },
+              "amplitude": { "type": "number", "minimum": 0, "default": 2.0 },
+              "frequency_hz": { "type": "number", "minimum": 0, "default": 0.5 },
+              "gravity": { "type": "number", "minimum": 0, "default": 9.81 },
+              "restitution": { "type": "number", "minimum": 0, "maximum": 1.5, "default": 1.0 },
+              "orbit_radius": { "type": "number", "minimum": 0, "default": 8.0 },
+              "vertical_amplitude": { "type": "number", "minimum": 0, "default": 0.5 },
+              "extra_params": {
+                "type": "object",
+                "additionalProperties": { "type": "number" }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "vec3": {
+      "type": "array",
+      "prefixItems": [{ "type": "number" }, { "type": "number" }, { "type": "number" }],
+      "minItems": 3,
+      "maxItems": 3
+    },
+    "vec4": {
+      "type": "array",
+      "prefixItems": [{ "type": "number" }, { "type": "number" }, { "type": "number" }, { "type": "number" }],
+      "minItems": 4,
+      "maxItems": 4
+    }
+  }
+}

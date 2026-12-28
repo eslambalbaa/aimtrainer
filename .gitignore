@@ -1,0 +1,42 @@
+# Build outputs
+/build/
+/out/
+/cmake-build-*/
+*.spv
+
+# Local tool caches and downloaded dependencies
+/third_party/_deps/
+/third_party/tools/*
+!/third_party/tools/.gitkeep
+
+# Local user runtime data and local screenshots
+/user_data/
+/looks_bad/
+/screenshots/
+*.jsonl
+
+# Secrets and credentials
+.env
+.env.*
+*.pem
+*.key
+*.pfx
+*.p12
+
+# Logs, crash dumps, and temporary files
+*.log
+*.dmp
+*.tmp
+*.bak
+*.swp
+*.swo
+*.orig
+
+# Editor / IDE / OS metadata
+/.vscode/
+/.idea/
+/.cache/
+compile_commands.json
+.DS_Store
+Thumbs.db
+Desktop.ini

@@ -1,0 +1,11 @@
+{
+  "schema_version": 1,
+  "id": "tracking_focus",
+  "name": "Tracking Focus",
+  "description": "Two rounds each of Smooth Tracking and Fast Strafes, finished with Target Switch.",
+  "entries": [
+    { "scenario_id": "smooth_tracking", "play_count": 2 },
+    { "scenario_id": "fast_strafes", "play_count": 2 },
+    { "scenario_id": "target_switch", "play_count": 1 }
+  ]
+}

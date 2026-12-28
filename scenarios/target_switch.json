@@ -1,0 +1,80 @@
+{
+  "schema_version": 1,
+  "id": "target_switch",
+  "name": "Target Switch",
+  "description": "Four simultaneous multi-HP bots mixing bouncing and strafing movement.",
+  "author": "aimtrainer",
+  "tags": ["switching", "mixed", "multi-hp", "bot"],
+  "mode": "switching",
+  "duration_seconds": 60.0,
+  "countdown_seconds": 3.0,
+  "arena": {
+    "room_half_extents": [12.0, 6.0, 14.0],
+    "player_spawn": [0.0, 1.7, 8.0],
+    "player_initial_yaw_deg": 0.0,
+    "player_initial_pitch_deg": 0.0,
+    "allow_player_movement": false
+  },
+  "weapon": {
+    "automatic": true,
+    "fire_rate_hz": 12.0,
+    "damage_per_hit": 1.0,
+    "continuous_beam": false,
+    "spread_rad": 0.0,
+    "magazine_size": 0,
+    "reload_time_s": 0.0
+  },
+  "spawn": {
+    "pattern": "random_volume",
+    "volume_min": [-5.0, 1.1, -5.0],
+    "volume_max": [5.0, 4.0, -4.0],
+    "min_target_separation": 1.1,
+    "simultaneous_targets": 4,
+    "respawn_delay_s": 0.15
+  },
+  "scoring": {
+    "points_per_hit": 100.0,
+    "points_per_kill": 250.0,
+    "points_per_miss": 0.0,
+    "points_per_second_on_target": 0.0,
+    "multiply_by_accuracy": true
+  },
+  "targets": [
+    {
+      "id": "bouncing_bot",
+      "shape": "capsule",
+      "mesh_asset": "models/target_bot.glb",
+      "radius": 0.34,
+      "half_height": 0.54,
+      "max_hp": 4.0,
+      "color": [1.0, 0.44, 0.32, 1.0],
+      "spawn_weight": 1.0,
+      "movement": {
+        "type": "bounce",
+        "speed_min": 1.8,
+        "speed_max": 3.0,
+        "gravity": 8.0,
+        "restitution": 0.92,
+        "amplitude": 1.2
+      }
+    },
+    {
+      "id": "strafing_bot",
+      "shape": "capsule",
+      "mesh_asset": "models/target_bot.glb",
+      "radius": 0.34,
+      "half_height": 0.54,
+      "max_hp": 3.0,
+      "color": [0.46, 0.78, 1.0, 1.0],
+      "spawn_weight": 0.9,
+      "movement": {
+        "type": "strafe",
+        "speed_min": 2.0,
+        "speed_max": 3.4,
+        "acceleration": 20.0,
+        "direction_change_min_s": 0.5,
+        "direction_change_max_s": 1.2
+      }
+    }
+  ]
+}

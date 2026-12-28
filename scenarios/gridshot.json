@@ -1,0 +1,58 @@
+{
+  "schema_version": 1,
+  "id": "gridshot",
+  "name": "Gridshot",
+  "description": "Precision clicking on a static 4x4 wall with three simultaneous targets.",
+  "author": "aimtrainer",
+  "tags": ["clicking", "precision", "grid", "static"],
+  "mode": "clicking",
+  "duration_seconds": 60.0,
+  "countdown_seconds": 3.0,
+  "arena": {
+    "room_half_extents": [10.0, 5.0, 12.0],
+    "player_spawn": [0.0, 1.7, 8.0],
+    "player_initial_yaw_deg": 0.0,
+    "player_initial_pitch_deg": 0.0,
+    "allow_player_movement": false
+  },
+  "weapon": {
+    "automatic": false,
+    "fire_rate_hz": 12.0,
+    "damage_per_hit": 1.0,
+    "continuous_beam": false,
+    "spread_rad": 0.0,
+    "magazine_size": 0,
+    "reload_time_s": 0.0
+  },
+  "spawn": {
+    "pattern": "grid",
+    "volume_min": [-4.5, 0.4, -4.6],
+    "volume_max": [4.5, 4.6, -4.2],
+    "grid_cols": 4,
+    "grid_rows": 4,
+    "grid_spacing": 1.2,
+    "min_target_separation": 0.8,
+    "simultaneous_targets": 3,
+    "respawn_delay_s": 0.1
+  },
+  "scoring": {
+    "points_per_hit": 100.0,
+    "points_per_kill": 0.0,
+    "points_per_miss": 0.0,
+    "points_per_second_on_target": 0.0,
+    "multiply_by_accuracy": true
+  },
+  "targets": [
+    {
+      "id": "grid_sphere",
+      "shape": "sphere",
+      "radius": 0.38,
+      "max_hp": 1.0,
+      "color": [0.15, 0.85, 0.95, 1.0],
+      "spawn_weight": 1.0,
+      "movement": {
+        "type": "static"
+      }
+    }
+  ]
+}

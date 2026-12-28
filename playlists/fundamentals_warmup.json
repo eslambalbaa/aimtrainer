@@ -1,0 +1,13 @@
+{
+  "schema_version": 1,
+  "id": "fundamentals_warmup",
+  "name": "Fundamentals Warmup",
+  "description": "Gridshot, Microflick, Smooth Tracking, Fast Strafes, and Target Switch.",
+  "entries": [
+    { "scenario_id": "gridshot", "play_count": 1 },
+    { "scenario_id": "microflick", "play_count": 1 },
+    { "scenario_id": "smooth_tracking", "play_count": 1 },
+    { "scenario_id": "fast_strafes", "play_count": 1 },
+    { "scenario_id": "target_switch", "play_count": 1 }
+  ]
+}
