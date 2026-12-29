@@ -1,0 +1,63 @@
+{
+  "schema_version": 1,
+  "id": "centering_180",
+  "name": "Centering 180",
+  "description": "Wide constant-rhythm cylinder sweep designed to build buttery-smooth wrist and arm tracking.",
+  "author": "aimtrainer",
+  "tags": ["tracking", "cylinder", "kovaaks", "centering", "smoothness"],
+  "mode": "tracking",
+  "duration_seconds": 60.0,
+  "countdown_seconds": 3.0,
+  "arena": {
+    "model_asset": "models/arena_cyber_lab.glb",
+    "room_half_extents": [12.0, 6.0, 14.0],
+    "player_spawn": [0.0, 1.7, 8.0],
+    "player_initial_yaw_deg": 0.0,
+    "player_initial_pitch_deg": 0.0,
+    "allow_player_movement": false
+  },
+  "weapon": {
+    "automatic": true,
+    "fire_rate_hz": 20.0,
+    "damage_per_hit": 1.0,
+    "continuous_beam": true,
+    "spread_rad": 0.0,
+    "magazine_size": 0,
+    "reload_time_s": 0.0
+  },
+  "spawn": {
+    "pattern": "fixed_points",
+    "fixed_points": [[0.0, 1.65, -4.6]],
+    "volume_min": [-8.0, 1.5, -4.8],
+    "volume_max": [8.0, 1.8, -4.4],
+    "min_target_separation": 1.0,
+    "simultaneous_targets": 1,
+    "respawn_delay_s": 0.0
+  },
+  "scoring": {
+    "points_per_hit": 0.0,
+    "points_per_kill": 0.0,
+    "points_per_miss": 0.0,
+    "points_per_second_on_target": 110.0,
+    "multiply_by_accuracy": true
+  },
+  "targets": [
+    {
+      "id": "centering_cylinder",
+      "shape": "capsule",
+      "mesh_asset": "models/target_cylinder.glb",
+      "radius": 0.24,
+      "half_height": 0.96,
+      "max_hp": 10000.0,
+      "color": [0.10, 0.94, 0.56, 1.0],
+      "spawn_weight": 1.0,
+      "movement": {
+        "type": "sine_orbit",
+        "amplitude": 7.2,
+        "frequency_hz": 0.16,
+        "orbit_radius": 7.2,
+        "vertical_amplitude": 0.15
+      }
+    }
+  ]
+}

@@ -1,0 +1,60 @@
+{
+  "schema_version": 1,
+  "id": "pasu_dynamic",
+  "name": "1w5t Pasu Dynamic",
+  "description": "Classic KovaaK's dynamic clicking: read five drifting, gently bouncing orbs and snap-click cleanly.",
+  "author": "aimtrainer",
+  "tags": ["clicking", "pasu", "kovaaks", "dynamic", "precision"],
+  "mode": "clicking",
+  "duration_seconds": 60.0,
+  "countdown_seconds": 3.0,
+  "arena": {
+    "model_asset": "models/arena_sky_colosseum.glb",
+    "room_half_extents": [16.0, 9.0, 16.0],
+    "player_spawn": [0.0, 1.7, 8.0],
+    "player_initial_yaw_deg": 0.0,
+    "player_initial_pitch_deg": 0.0,
+    "allow_player_movement": false
+  },
+  "weapon": {
+    "automatic": false,
+    "fire_rate_hz": 12.0,
+    "damage_per_hit": 1.0,
+    "continuous_beam": false,
+    "spread_rad": 0.0,
+    "magazine_size": 0,
+    "reload_time_s": 0.0
+  },
+  "spawn": {
+    "pattern": "random_volume",
+    "volume_min": [-6.4, 1.2, -6.0],
+    "volume_max": [6.4, 4.5, -4.6],
+    "min_target_separation": 1.5,
+    "simultaneous_targets": 5,
+    "respawn_delay_s": 0.08
+  },
+  "scoring": {
+    "points_per_hit": 120.0,
+    "points_per_kill": 0.0,
+    "points_per_miss": -15.0,
+    "points_per_second_on_target": 0.0,
+    "multiply_by_accuracy": true
+  },
+  "targets": [
+    {
+      "id": "pasu_orb",
+      "shape": "sphere",
+      "radius": 0.30,
+      "max_hp": 1.0,
+      "color": [1.0, 0.44, 0.16, 1.0],
+      "spawn_weight": 1.0,
+      "movement": {
+        "type": "popcorn",
+        "speed_min": 2.6,
+        "speed_max": 4.2,
+        "gravity": 4.2,
+        "amplitude": 2.1
+      }
+    }
+  ]
+}

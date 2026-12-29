@@ -18,6 +18,7 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <unordered_map>
 #include <vector>
 
@@ -26,6 +27,9 @@ namespace aim::app {
 struct LaunchOptions {
     std::uint64_t smoke_test_frames = 0;
     std::string initial_scenario_id;
+    std::string initial_arena;
+    std::string initial_weapon; // "rifle", "pistol", "minimal", "none"
+    std::filesystem::path screenshot_path;
 };
 
 class Application final : public NonCopyable {
@@ -40,9 +44,10 @@ private:
     struct UploadedModelPart {
         MeshHandle mesh;
         MaterialHandle material;
-        // True for primary armor/core parts tinted by scenario target color; false for dark frame
-        // joints and emissive accents that preserve material contrast.
+        // True for untextured geometric target parts tinted by scenario color; false for
+        // textured realistic models (e.g. tactical soldier) or dark frame joints.
         bool apply_target_tint = true;
+        bool has_albedo_texture = false;
     };
 
     struct ToastEntry {
@@ -56,6 +61,12 @@ private:
                                                       bool target_tint_rules = false);
     void ensure_scenario_mesh_assets(const ScenarioDefinition& scenario);
 
+    std::string resolve_arena_id(const ScenarioDefinition* scenario) const;
+    void ensure_arena_loaded(std::string_view arena_id);
+    EnvironmentLighting lighting_for_arena(std::string_view arena_id) const;
+
+    void pause_run();
+    void resume_from_pause();
     void select_and_start_scenario(std::string_view scenario_id, bool start_immediately);
     void start_playlist(std::string_view playlist_id);
     void advance_playlist();
@@ -83,8 +94,9 @@ private:
     std::unique_ptr<ISimulation> simulation_;
     std::unique_ptr<IStatsStore> stats_store_;
 
-    std::vector<UploadedModelPart> arena_parts_;
-    std::vector<UploadedModelPart> viewmodel_parts_;
+    std::unordered_map<std::string, std::vector<UploadedModelPart>> arena_cache_;
+    std::string active_arena_id_ = "shooting_range";
+    std::unordered_map<std::string, std::vector<UploadedModelPart>> viewmodel_models_;
     std::vector<UploadedModelPart> sphere_target_parts_;
     std::vector<UploadedModelPart> capsule_target_parts_;
     MaterialHandle target_material_;
@@ -100,9 +112,21 @@ private:
     Extent2D last_extent_{};
     std::uint64_t last_swapchain_gen_ = 0;
     bool relative_mouse_active_ = false;
+    std::uint32_t resume_grace_frames_ = 0;
+    bool suppress_next_fire_ = false;
+
     float hot_reload_accum_s_ = 0.0f;
     float hitmarker_alpha_ = 0.0f;
     bool hitmarker_kill_ = false;
+
+    // First-person weapon viewmodel dynamics.
+    float elapsed_s_ = 0.0f;
+    float vm_recoil_ = 0.0f;
+    float vm_muzzle_flash_ = 0.0f;
+    float vm_sway_x_ = 0.0f;
+    float vm_sway_y_ = 0.0f;
+    float vm_reload_tilt_ = 0.0f;
+
     std::vector<ToastEntry> toasts_;
 };
 

@@ -184,6 +184,9 @@ Status load_app_config(const std::filesystem::path& path, AppConfig& out_config)
             read_opt(v, "show_fps_overlay", out_config.video.show_fps_overlay);
             read_opt(v, "show_frametime_graph", out_config.video.show_frametime_graph);
             read_opt(v, "viewmodel_enabled", out_config.video.viewmodel_enabled);
+            read_opt(v, "viewmodel_weapon", out_config.video.viewmodel_weapon);
+            read_opt(v, "viewmodel_fov_deg", out_config.video.viewmodel_fov_deg);
+            read_opt(v, "selected_arena", out_config.video.selected_arena);
         }
 
         if (root.contains("audio") && root["audio"].is_object()) {
@@ -244,6 +247,23 @@ Status load_app_config(const std::filesystem::path& path, AppConfig& out_config)
         sanitize_finite(out_config.audio.ui_volume, defaults.audio.ui_volume, 0.0f, 2.0f);
     out_config.video.width = std::clamp(out_config.video.width, 640u, 7680u);
     out_config.video.height = std::clamp(out_config.video.height, 480u, 4320u);
+    out_config.video.viewmodel_fov_deg =
+        sanitize_finite(out_config.video.viewmodel_fov_deg, defaults.video.viewmodel_fov_deg,
+                        45.0f, 90.0f);
+    if (out_config.video.viewmodel_weapon != "rifle" &&
+        out_config.video.viewmodel_weapon != "pistol" &&
+        out_config.video.viewmodel_weapon != "minimal") {
+        out_config.video.viewmodel_weapon = defaults.video.viewmodel_weapon;
+    }
+    if (out_config.video.selected_arena != "auto" &&
+        out_config.video.selected_arena != "shooting_range" &&
+        out_config.video.selected_arena != "desert_courtyard" &&
+        out_config.video.selected_arena != "sky_colosseum" &&
+        out_config.video.selected_arena != "warehouse" &&
+        out_config.video.selected_arena != "cyber_lab" &&
+        out_config.video.selected_arena != "minimal") {
+        out_config.video.selected_arena = defaults.video.selected_arena;
+    }
     if (out_config.video.msaa_samples != 1u && out_config.video.msaa_samples != 2u &&
         out_config.video.msaa_samples != 4u && out_config.video.msaa_samples != 8u) {
         out_config.video.msaa_samples = defaults.video.msaa_samples;
@@ -300,6 +320,9 @@ Status save_app_config(const std::filesystem::path& path, const AppConfig& confi
              {"show_fps_overlay", config.video.show_fps_overlay},
              {"show_frametime_graph", config.video.show_frametime_graph},
              {"viewmodel_enabled", config.video.viewmodel_enabled},
+             {"viewmodel_weapon", config.video.viewmodel_weapon},
+             {"viewmodel_fov_deg", config.video.viewmodel_fov_deg},
+             {"selected_arena", config.video.selected_arena},
          }},
         {"audio",
          {

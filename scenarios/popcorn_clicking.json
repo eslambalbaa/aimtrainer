@@ -1,0 +1,59 @@
+{
+  "schema_version": 1,
+  "id": "popcorn_clicking",
+  "name": "Popcorn Aerials",
+  "description": "High-arc parabolic launching orbs against the desert sky for vertical flicks and air shots.",
+  "author": "aimtrainer",
+  "tags": ["clicking", "popcorn", "aerial", "vertical", "desert"],
+  "mode": "clicking",
+  "duration_seconds": 60.0,
+  "countdown_seconds": 3.0,
+  "arena": {
+    "model_asset": "models/arena_desert_courtyard.glb",
+    "room_half_extents": [12.0, 7.0, 14.0],
+    "player_spawn": [0.0, 1.7, 8.0],
+    "player_initial_yaw_deg": 0.0,
+    "player_initial_pitch_deg": 6.0,
+    "allow_player_movement": false
+  },
+  "weapon": {
+    "automatic": false,
+    "fire_rate_hz": 10.0,
+    "damage_per_hit": 1.0,
+    "continuous_beam": false,
+    "spread_rad": 0.0,
+    "magazine_size": 0,
+    "reload_time_s": 0.0
+  },
+  "spawn": {
+    "pattern": "random_volume",
+    "volume_min": [-5.2, 0.7, -5.5],
+    "volume_max": [5.2, 6.2, -3.5],
+    "min_target_separation": 1.4,
+    "simultaneous_targets": 4,
+    "respawn_delay_s": 0.1
+  },
+  "scoring": {
+    "points_per_hit": 150.0,
+    "points_per_kill": 0.0,
+    "points_per_miss": -15.0,
+    "points_per_second_on_target": 0.0,
+    "multiply_by_accuracy": true
+  },
+  "targets": [
+    {
+      "id": "popcorn_orb",
+      "shape": "sphere",
+      "radius": 0.32,
+      "max_hp": 1.0,
+      "color": [0.98, 0.28, 0.22, 1.0],
+      "spawn_weight": 1.0,
+      "movement": {
+        "type": "popcorn",
+        "speed_min": 1.2,
+        "speed_max": 3.0,
+        "gravity": 8.8
+      }
+    }
+  ]
+}

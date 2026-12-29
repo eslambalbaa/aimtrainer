@@ -318,6 +318,298 @@ private:
     float vertical_amplitude_ = 0.0f;
 };
 
+// Realistic tactical FPS A-D strafing with unpredictable crouch-dips and speed bursts.
+class CrouchStrafeMovement final : public IMovementBehavior {
+public:
+    std::string_view type_name() const noexcept override { return "crouch_strafe"; }
+
+    void reset(TargetKinematics& state, const MovementParams& params, const MovementBounds& bounds,
+               std::uint64_t rng_seed) override {
+        rng_.seed(rng_seed);
+        base_y_ = state.position.y;
+        crouch_offset_ = 0.0f;
+        crouching_ = false;
+        crouch_timer_ = rng_.uniform(0.6f, 1.8f);
+        pick_next_strafe(params);
+        state.age_seconds = 0.0f;
+        state.velocity = {direction_ * speed_, 0.0f, 0.0f};
+        clamp_position(state.position, bounds.world_bounds);
+    }
+
+    void update(TargetKinematics& state, float dt_seconds, const MovementParams& params,
+                const MovementBounds& bounds) override {
+        if (!std::isfinite(dt_seconds) || dt_seconds <= 0.0f) {
+            return;
+        }
+        state.age_seconds += dt_seconds;
+
+        strafe_timer_ -= dt_seconds;
+        if (strafe_timer_ <= 0.0f) {
+            pick_next_strafe(params);
+        }
+
+        crouch_timer_ -= dt_seconds;
+        if (crouch_timer_ <= 0.0f) {
+            crouching_ = !crouching_;
+            crouch_timer_ = crouching_ ? rng_.uniform(0.28f, 0.65f) : rng_.uniform(0.65f, 1.75f);
+        }
+
+        const float crouch_depth = params.vertical_amplitude > math::kEpsilon
+                                       ? params.vertical_amplitude
+                                       : 0.34f;
+        const float target_crouch = crouching_ ? -crouch_depth : 0.0f;
+        const float crouch_rate = 10.0f;
+        crouch_offset_ += (target_crouch - crouch_offset_) * std::min(1.0f, dt_seconds * crouch_rate);
+
+        const float eff_speed = crouching_ ? (speed_ * 0.52f) : speed_;
+        const math::vec3 target_vel{direction_ * eff_speed, 0.0f, 0.0f};
+        const float accel = std::max(0.0f, params.acceleration);
+        const math::vec3 delta = target_vel - state.velocity;
+        const float delta_len = math::length(delta);
+        const float max_delta = accel * dt_seconds;
+        if (accel <= 0.0f || delta_len <= max_delta) {
+            state.velocity = target_vel;
+        } else {
+            state.velocity += delta * (max_delta / delta_len);
+        }
+        state.velocity.y = 0.0f;
+        state.velocity.z = 0.0f;
+        state.position.x += state.velocity.x * dt_seconds;
+        state.position.y = base_y_ + crouch_offset_;
+
+        const math::AABB& box = bounds.world_bounds;
+        if (box.valid()) {
+            if (state.position.x < box.min.x) {
+                state.position.x = box.min.x;
+                state.velocity.x = std::fabs(state.velocity.x);
+                direction_ = 1.0f;
+            } else if (state.position.x > box.max.x) {
+                state.position.x = box.max.x;
+                state.velocity.x = -std::fabs(state.velocity.x);
+                direction_ = -1.0f;
+            }
+            state.position.y = math::clamp(state.position.y, box.min.y, box.max.y);
+            state.position.z = math::clamp(state.position.z, box.min.z, box.max.z);
+        }
+    }
+
+private:
+    void pick_next_strafe(const MovementParams& params) {
+        float speed_lo = 0.0f, speed_hi = 0.0f;
+        effective_speed_range(params, speed_lo, speed_hi);
+        speed_ = rng_.uniform(speed_lo, speed_hi);
+        direction_ = rng_.coin_flip() ? 1.0f : -1.0f;
+
+        float t_lo = 0.0f, t_hi = 0.0f;
+        effective_switch_range(params.direction_change_min_s, params.direction_change_max_s, t_lo,
+                               t_hi);
+        strafe_timer_ = rng_.uniform(t_lo, t_hi);
+    }
+
+    Rng rng_;
+    float base_y_ = 1.2f;
+    float crouch_offset_ = 0.0f;
+    bool crouching_ = false;
+    float crouch_timer_ = 1.0f;
+    float speed_ = 3.5f;
+    float direction_ = 1.0f;
+    float strafe_timer_ = 0.5f;
+};
+
+// Tactical shoulder/jiggle-peek bot: darts rapidly between anchor and peek exposure point.
+class JigglePeekMovement final : public IMovementBehavior {
+public:
+    std::string_view type_name() const noexcept override { return "jiggle_peek"; }
+
+    void reset(TargetKinematics& state, const MovementParams& params, const MovementBounds& bounds,
+               std::uint64_t rng_seed) override {
+        rng_.seed(rng_seed);
+        anchor_x_ = state.position.x;
+        peek_dir_ = rng_.coin_flip() ? 1.0f : -1.0f;
+        peek_dist_ = params.amplitude > math::kEpsilon ? params.amplitude : 1.6f;
+        exposed_ = false;
+        hold_timer_ = rng_.uniform(0.15f, 0.45f);
+        state.age_seconds = 0.0f;
+        state.velocity = {};
+        clamp_position(state.position, bounds.world_bounds);
+    }
+
+    void update(TargetKinematics& state, float dt_seconds, const MovementParams& params,
+                const MovementBounds& bounds) override {
+        if (!std::isfinite(dt_seconds) || dt_seconds <= 0.0f) {
+            return;
+        }
+        state.age_seconds += dt_seconds;
+
+        float speed_lo = 0.0f, speed_hi = 0.0f;
+        effective_speed_range(params, speed_lo, speed_hi);
+        const float move_speed = std::max(3.0f, 0.5f * (speed_lo + speed_hi));
+
+        const float target_x = exposed_ ? (anchor_x_ + peek_dir_ * peek_dist_) : anchor_x_;
+        const float dx = target_x - state.position.x;
+        if (std::fabs(dx) > 0.04f) {
+            const float step = std::min(std::fabs(dx), move_speed * dt_seconds);
+            const float dir = dx >= 0.0f ? 1.0f : -1.0f;
+            state.position.x += dir * step;
+            state.velocity = {dir * move_speed, 0.0f, 0.0f};
+        } else {
+            state.position.x = target_x;
+            state.velocity = {};
+            hold_timer_ -= dt_seconds;
+            if (hold_timer_ <= 0.0f) {
+                exposed_ = !exposed_;
+                if (!exposed_) {
+                    peek_dir_ = rng_.coin_flip() ? 1.0f : -1.0f;
+                }
+                float t_lo = 0.0f, t_hi = 0.0f;
+                effective_switch_range(params.direction_change_min_s, params.direction_change_max_s,
+                                       t_lo, t_hi);
+                hold_timer_ = rng_.uniform(t_lo, t_hi);
+            }
+        }
+        clamp_position(state.position, bounds.world_bounds);
+    }
+
+private:
+    Rng rng_;
+    float anchor_x_ = 0.0f;
+    float peek_dir_ = 1.0f;
+    float peek_dist_ = 1.6f;
+    bool exposed_ = false;
+    float hold_timer_ = 0.35f;
+};
+
+// High-arc parabolic launcher for vertical flicks and aerial tracking ("Popcorn" drills).
+class PopcornMovement final : public IMovementBehavior {
+public:
+    std::string_view type_name() const noexcept override { return "popcorn"; }
+
+    void reset(TargetKinematics& state, const MovementParams& params, const MovementBounds& bounds,
+               std::uint64_t rng_seed) override {
+        rng_.seed(rng_seed);
+        state.age_seconds = 0.0f;
+        launch(state, params, bounds);
+    }
+
+    void update(TargetKinematics& state, float dt_seconds, const MovementParams& params,
+                const MovementBounds& bounds) override {
+        if (!std::isfinite(dt_seconds) || dt_seconds <= 0.0f) {
+            return;
+        }
+        state.age_seconds += dt_seconds;
+        const float gravity = std::max(params.gravity, 2.0f);
+        state.velocity.y -= gravity * dt_seconds;
+        state.position += state.velocity * dt_seconds;
+
+        const math::AABB& box = bounds.world_bounds;
+        if (!box.valid()) {
+            return;
+        }
+        if (state.position.x < box.min.x) {
+            state.position.x = box.min.x;
+            state.velocity.x = std::fabs(state.velocity.x);
+        } else if (state.position.x > box.max.x) {
+            state.position.x = box.max.x;
+            state.velocity.x = -std::fabs(state.velocity.x);
+        }
+        if (state.position.z < box.min.z) {
+            state.position.z = box.min.z;
+            state.velocity.z = std::fabs(state.velocity.z);
+        } else if (state.position.z > box.max.z) {
+            state.position.z = box.max.z;
+            state.velocity.z = -std::fabs(state.velocity.z);
+        }
+        if (state.position.y > box.max.y) {
+            state.position.y = box.max.y;
+            state.velocity.y = -std::fabs(state.velocity.y) * 0.5f;
+        }
+        if (state.position.y <= box.min.y) {
+            state.position.y = box.min.y;
+            launch(state, params, bounds);
+        }
+    }
+
+private:
+    void launch(TargetKinematics& state, const MovementParams& params,
+                const MovementBounds& bounds) {
+        const math::AABB& box = bounds.world_bounds;
+        float speed_lo = 0.0f, speed_hi = 0.0f;
+        effective_speed_range(params, speed_lo, speed_hi);
+        const float horiz = rng_.uniform(speed_lo, speed_hi);
+        const float angle = rng_.uniform(0.0f, math::kTwoPi);
+        state.velocity.x = std::cos(angle) * horiz;
+        state.velocity.z = std::sin(angle) * horiz * 0.35f;
+
+        const float height = box.valid() ? std::max(box.max.y - box.min.y, 1.5f) : 3.5f;
+        const float apex = height * rng_.uniform(0.55f, 0.92f);
+        const float gravity = std::max(params.gravity, 2.0f);
+        state.velocity.y = std::sqrt(2.0f * gravity * apex);
+        if (box.valid()) {
+            state.position.y = box.min.y + 0.05f;
+        }
+    }
+
+    Rng rng_;
+};
+
+// Smooth 3D figure-8 / Lissajous aerial glide for precision vertical + horizontal tracking.
+class SpiralGlideMovement final : public IMovementBehavior {
+public:
+    std::string_view type_name() const noexcept override { return "spiral_glide"; }
+
+    void reset(TargetKinematics& state, const MovementParams& params, const MovementBounds& bounds,
+               std::uint64_t rng_seed) override {
+        rng_.seed(rng_seed);
+        phase_x_ = rng_.uniform(0.0f, math::kTwoPi);
+        phase_y_ = rng_.uniform(0.0f, math::kTwoPi);
+        center_ = bounds.world_bounds.valid() ? bounds.world_bounds.center() : state.position;
+        amp_x_ = params.amplitude > math::kEpsilon
+                     ? params.amplitude
+                     : (bounds.world_bounds.valid() ? bounds.world_bounds.extents().x * 0.85f : 3.5f);
+        amp_y_ = params.vertical_amplitude > math::kEpsilon
+                     ? params.vertical_amplitude
+                     : (bounds.world_bounds.valid() ? bounds.world_bounds.extents().y * 0.80f : 1.5f);
+        freq_ = std::max(0.08f, params.frequency_hz > math::kEpsilon ? params.frequency_hz : 0.28f);
+        state.age_seconds = 0.0f;
+        state.position = sample(0.0f, bounds.world_bounds);
+        state.velocity = {};
+    }
+
+    void update(TargetKinematics& state, float dt_seconds, const MovementParams&,
+                const MovementBounds& bounds) override {
+        if (!std::isfinite(dt_seconds) || dt_seconds <= 0.0f) {
+            return;
+        }
+        state.age_seconds += dt_seconds;
+        const math::vec3 prev = state.position;
+        const math::vec3 next = sample(state.age_seconds, bounds.world_bounds);
+        state.position = next;
+        if (dt_seconds > math::kEpsilon) {
+            state.velocity = (next - prev) / dt_seconds;
+        }
+    }
+
+private:
+    math::vec3 sample(float t, const math::AABB& box) const {
+        const float w = math::kTwoPi * freq_;
+        math::vec3 p{
+            center_.x + amp_x_ * std::sin(w * t + phase_x_),
+            center_.y + amp_y_ * std::sin(1.5f * w * t + phase_y_),
+            center_.z + std::min(amp_x_ * 0.18f, 0.8f) * std::cos(0.75f * w * t + phase_x_),
+        };
+        clamp_position(p, box);
+        return p;
+    }
+
+    Rng rng_;
+    math::vec3 center_{0.0f, 2.4f, -4.5f};
+    float phase_x_ = 0.0f;
+    float phase_y_ = 0.0f;
+    float amp_x_ = 3.5f;
+    float amp_y_ = 1.4f;
+    float freq_ = 0.28f;
+};
+
 class MovementRegistry final : public IMovementRegistry {
 public:
     Status register_behavior(std::string type_name, FactoryFn factory) override {
@@ -389,6 +681,14 @@ std::unique_ptr<IMovementRegistry> create_default_movement_registry() {
     (void)registry->register_behavior("bounce", [] { return std::make_unique<BounceMovement>(); });
     (void)registry->register_behavior("sine_orbit",
                                       [] { return std::make_unique<SineOrbitMovement>(); });
+    (void)registry->register_behavior("crouch_strafe",
+                                      [] { return std::make_unique<CrouchStrafeMovement>(); });
+    (void)registry->register_behavior("jiggle_peek",
+                                      [] { return std::make_unique<JigglePeekMovement>(); });
+    (void)registry->register_behavior("popcorn",
+                                      [] { return std::make_unique<PopcornMovement>(); });
+    (void)registry->register_behavior("spiral_glide",
+                                      [] { return std::make_unique<SpiralGlideMovement>(); });
     return registry;
 }
 

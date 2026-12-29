@@ -231,10 +231,12 @@ TEST_CASE("starter scenarios and playlists load from the repository") {
 TEST_CASE("movement registry supports custom behaviors alongside builtins") {
     auto registry = aim::create_default_movement_registry();
     REQUIRE(registry != nullptr);
-    for (std::string_view type : {"static", "strafe", "bounce", "sine_orbit"}) {
+    for (std::string_view type :
+         {"static", "strafe", "bounce", "sine_orbit", "crouch_strafe", "jiggle_peek", "popcorn",
+          "spiral_glide"}) {
         CHECK(registry->has(type));
     }
-    CHECK(registry->registered_types().size() >= 4);
+    CHECK(registry->registered_types().size() >= 8);
 
     const auto static_before = registry->create("static");
     REQUIRE(static_before.ok());
@@ -273,7 +275,9 @@ TEST_CASE("builtin movements stay inside bounds and are deterministic") {
     bounds.player_position = {0.0f, 1.7f, 8.0f};
     constexpr float kTolerance = 1.0e-3f;
 
-    for (std::string_view type : {"static", "strafe", "bounce", "sine_orbit"}) {
+    for (std::string_view type :
+         {"static", "strafe", "bounce", "sine_orbit", "crouch_strafe", "jiggle_peek", "popcorn",
+          "spiral_glide"}) {
         const aim::MovementParams params = make_params(type);
         const auto first = run_movement(type, 1337, *registry, params, bounds);
         const auto second = run_movement(type, 1337, *registry, params, bounds);

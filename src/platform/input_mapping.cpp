@@ -31,6 +31,8 @@ Key map_sdl_keycode(std::uint32_t sdl_keycode) noexcept {
         return Key::D;
     case SDLK_R:
         return Key::R;
+    case SDLK_V:
+        return Key::V;
     case SDLK_F1:
         return Key::F1;
     case SDLK_F2:

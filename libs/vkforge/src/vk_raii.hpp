@@ -3,9 +3,10 @@
 #include <vk_mem_alloc.h>
 #include <volk.h>
 
+#include <cstdint>
 #include <utility>
 
-namespace aim::renderer {
+namespace vkforge::detail {
 
 class GpuBuffer {
 public:
@@ -66,9 +67,10 @@ class GpuImage {
 public:
     GpuImage() = default;
     GpuImage(VkDevice device, VmaAllocator allocator, VkImage image, VmaAllocation allocation,
-             VkImageView view, VkFormat format, VkExtent2D extent) noexcept
+             VkImageView view, VkFormat format, VkExtent2D extent,
+             std::uint32_t mip_levels = 1) noexcept
         : device_(device), allocator_(allocator), image_(image), allocation_(allocation),
-          view_(view), format_(format), extent_(extent) {}
+          view_(view), format_(format), extent_(extent), mip_levels_(mip_levels) {}
 
     ~GpuImage() { reset(); }
 
@@ -98,12 +100,14 @@ public:
         view_ = VK_NULL_HANDLE;
         format_ = VK_FORMAT_UNDEFINED;
         extent_ = {0, 0};
+        mip_levels_ = 1;
     }
 
     [[nodiscard]] VkImage handle() const noexcept { return image_; }
     [[nodiscard]] VkImageView view() const noexcept { return view_; }
     [[nodiscard]] VkFormat format() const noexcept { return format_; }
     [[nodiscard]] VkExtent2D extent() const noexcept { return extent_; }
+    [[nodiscard]] std::uint32_t mip_levels() const noexcept { return mip_levels_; }
     [[nodiscard]] bool valid() const noexcept { return image_ != VK_NULL_HANDLE; }
 
 private:
@@ -115,6 +119,7 @@ private:
         view_ = std::exchange(other.view_, VK_NULL_HANDLE);
         format_ = std::exchange(other.format_, VK_FORMAT_UNDEFINED);
         extent_ = std::exchange(other.extent_, VkExtent2D{0, 0});
+        mip_levels_ = std::exchange(other.mip_levels_, 1u);
     }
 
     VkDevice device_ = VK_NULL_HANDLE;
@@ -124,6 +129,7 @@ private:
     VkImageView view_ = VK_NULL_HANDLE;
     VkFormat format_ = VK_FORMAT_UNDEFINED;
     VkExtent2D extent_{0, 0};
+    std::uint32_t mip_levels_ = 1;
 };
 
 class ScopedShaderModule {
@@ -163,4 +169,4 @@ private:
     VkShaderModule module_ = VK_NULL_HANDLE;
 };
 
-} // namespace aim::renderer
+} // namespace vkforge::detail

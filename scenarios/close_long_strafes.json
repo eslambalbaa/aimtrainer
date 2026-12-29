@@ -1,0 +1,63 @@
+{
+  "schema_version": 1,
+  "id": "close_long_strafes",
+  "name": "Close Long Strafes",
+  "description": "Iconic KovaaK's close-range tall cylinder strafing smoothly with reactive direction reversals.",
+  "author": "aimtrainer",
+  "tags": ["tracking", "cylinder", "kovaaks", "strafe", "close"],
+  "mode": "tracking",
+  "duration_seconds": 60.0,
+  "countdown_seconds": 3.0,
+  "arena": {
+    "model_asset": "models/arena_sky_colosseum.glb",
+    "room_half_extents": [16.0, 9.0, 16.0],
+    "player_spawn": [0.0, 1.7, 8.0],
+    "player_initial_yaw_deg": 0.0,
+    "player_initial_pitch_deg": 0.0,
+    "allow_player_movement": false
+  },
+  "weapon": {
+    "automatic": true,
+    "fire_rate_hz": 20.0,
+    "damage_per_hit": 1.0,
+    "continuous_beam": true,
+    "spread_rad": 0.0,
+    "magazine_size": 0,
+    "reload_time_s": 0.0
+  },
+  "spawn": {
+    "pattern": "random_volume",
+    "volume_min": [-6.2, 1.35, -2.0],
+    "volume_max": [6.2, 1.55, -1.6],
+    "min_target_separation": 1.0,
+    "simultaneous_targets": 1,
+    "respawn_delay_s": 0.0
+  },
+  "scoring": {
+    "points_per_hit": 0.0,
+    "points_per_kill": 0.0,
+    "points_per_miss": 0.0,
+    "points_per_second_on_target": 100.0,
+    "multiply_by_accuracy": true
+  },
+  "targets": [
+    {
+      "id": "cls_cylinder",
+      "shape": "capsule",
+      "mesh_asset": "models/target_cylinder.glb",
+      "radius": 0.36,
+      "half_height": 0.88,
+      "max_hp": 10000.0,
+      "color": [1.0, 0.38, 0.14, 1.0],
+      "spawn_weight": 1.0,
+      "movement": {
+        "type": "strafe",
+        "speed_min": 5.4,
+        "speed_max": 7.6,
+        "acceleration": 42.0,
+        "direction_change_min_s": 0.60,
+        "direction_change_max_s": 1.75
+      }
+    }
+  ]
+}

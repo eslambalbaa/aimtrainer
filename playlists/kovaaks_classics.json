@@ -1,0 +1,14 @@
+{
+  "schema_version": 1,
+  "id": "kovaaks_classics",
+  "name": "KovaaK's Classics & Cylinders",
+  "description": "Signature cylinder tracking, bouncing B180T switches, Pasu dynamic clicking, and Tile Frenzy.",
+  "entries": [
+    { "scenario_id": "close_long_strafes", "play_count": 1 },
+    { "scenario_id": "thin_aiming_long", "play_count": 1 },
+    { "scenario_id": "centering_180", "play_count": 1 },
+    { "scenario_id": "pasu_dynamic", "play_count": 1 },
+    { "scenario_id": "tile_frenzy", "play_count": 1 },
+    { "scenario_id": "b180t_cylinders", "play_count": 1 }
+  ]
+}

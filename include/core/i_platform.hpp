@@ -24,6 +24,7 @@ enum class Key : std::uint16_t {
     S,
     D,
     R,
+    V,
     F1,
     F2,
     F3,
@@ -123,6 +124,7 @@ public:
     [[nodiscard]] virtual float display_scale() const = 0;
     [[nodiscard]] virtual bool is_minimized() const = 0;
     [[nodiscard]] virtual bool is_focused() const = 0;
+    virtual void focus_window() {}
 
     virtual Status set_borderless_fullscreen(bool enabled) = 0;
     [[nodiscard]] virtual std::uint64_t now_ns() const = 0;

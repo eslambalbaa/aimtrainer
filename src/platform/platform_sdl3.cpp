@@ -113,6 +113,7 @@ public:
                 minimized_ = false;
                 break;
             case SDL_EVENT_KEY_DOWN:
+                focused_ = true;
                 if (!event.key.repeat) {
                     input_tracker_.on_key(platform::map_sdl_keycode(event.key.key), true);
                 }
@@ -121,6 +122,7 @@ public:
                 input_tracker_.on_key(platform::map_sdl_keycode(event.key.key), false);
                 break;
             case SDL_EVENT_MOUSE_BUTTON_DOWN:
+                focused_ = true;
                 input_tracker_.on_mouse_button(platform::map_sdl_mouse_button(event.button.button),
                                                true);
                 break;
@@ -197,7 +199,23 @@ public:
         return minimized_ || (SDL_GetWindowFlags(window_.get()) & SDL_WINDOW_MINIMIZED) != 0;
     }
 
-    [[nodiscard]] bool is_focused() const override { return focused_; }
+    [[nodiscard]] bool is_focused() const override {
+        if (!window_) {
+            return false;
+        }
+        const SDL_WindowFlags flags = SDL_GetWindowFlags(window_.get());
+        if ((flags & SDL_WINDOW_MINIMIZED) != 0) {
+            return false;
+        }
+        return focused_ || ((flags & SDL_WINDOW_INPUT_FOCUS) != 0);
+    }
+
+    void focus_window() override {
+        if (window_) {
+            SDL_RaiseWindow(window_.get());
+            focused_ = true;
+        }
+    }
 
     Status set_borderless_fullscreen(bool enabled) override {
         if (!window_) {

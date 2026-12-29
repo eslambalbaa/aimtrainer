@@ -1,0 +1,82 @@
+{
+  "schema_version": 1,
+  "id": "desert_patrol_switch",
+  "name": "Courtyard Patrol Switch",
+  "description": "Three multi-HP tactical soldiers mixing crouch-strafes and jiggle-peeks across the desert plaza.",
+  "author": "aimtrainer",
+  "tags": ["switching", "tactical", "multi-hp", "bot", "desert"],
+  "mode": "switching",
+  "duration_seconds": 60.0,
+  "countdown_seconds": 3.0,
+  "arena": {
+    "model_asset": "models/arena_desert_courtyard.glb",
+    "room_half_extents": [12.0, 6.0, 14.0],
+    "player_spawn": [0.0, 1.7, 8.0],
+    "player_initial_yaw_deg": 0.0,
+    "player_initial_pitch_deg": 0.0,
+    "allow_player_movement": false
+  },
+  "weapon": {
+    "automatic": true,
+    "fire_rate_hz": 12.0,
+    "damage_per_hit": 1.0,
+    "continuous_beam": false,
+    "spread_rad": 0.0,
+    "magazine_size": 30,
+    "reload_time_s": 1.35
+  },
+  "spawn": {
+    "pattern": "random_volume",
+    "volume_min": [-5.8, 0.90, -6.5],
+    "volume_max": [5.8, 0.95, -2.5],
+    "min_target_separation": 2.1,
+    "simultaneous_targets": 3,
+    "respawn_delay_s": 0.15
+  },
+  "scoring": {
+    "points_per_hit": 100.0,
+    "points_per_kill": 280.0,
+    "points_per_miss": 0.0,
+    "points_per_second_on_target": 0.0,
+    "multiply_by_accuracy": true
+  },
+  "targets": [
+    {
+      "id": "patrol_crouch_bot",
+      "shape": "capsule",
+      "mesh_asset": "models/target_bot.glb",
+      "radius": 0.34,
+      "half_height": 0.56,
+      "max_hp": 4.0,
+      "color": [1.0, 1.0, 1.0, 1.0],
+      "spawn_weight": 1.0,
+      "movement": {
+        "type": "crouch_strafe",
+        "speed_min": 2.8,
+        "speed_max": 4.5,
+        "acceleration": 45.0,
+        "direction_change_min_s": 0.4,
+        "direction_change_max_s": 1.0,
+        "vertical_amplitude": 0.34
+      }
+    },
+    {
+      "id": "patrol_peek_bot",
+      "shape": "capsule",
+      "mesh_asset": "models/target_bot.glb",
+      "radius": 0.34,
+      "half_height": 0.56,
+      "max_hp": 3.0,
+      "color": [1.0, 1.0, 1.0, 1.0],
+      "spawn_weight": 0.8,
+      "movement": {
+        "type": "jiggle_peek",
+        "speed_min": 4.8,
+        "speed_max": 6.6,
+        "amplitude": 1.7,
+        "direction_change_min_s": 0.35,
+        "direction_change_max_s": 0.85
+      }
+    }
+  ]
+}

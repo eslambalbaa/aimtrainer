@@ -18,6 +18,11 @@ inline constexpr float kHotReloadIntervalSeconds = 0.25f;
 inline constexpr float kHitmarkerFadeSeconds = 0.14f;
 
 bool should_tint_material(const MaterialData& mat) noexcept {
+    // Preserve authentic PBR textures on realistic soldier / tactical bot models instead of
+    // washing them out with a flat solid scenario tint.
+    if (mat.albedo_texture_index >= 0) {
+        return false;
+    }
     const std::string_view name(mat.name);
     if (name.find("Frame") != std::string_view::npos ||
         name.find("Joint") != std::string_view::npos ||
@@ -26,6 +31,47 @@ bool should_tint_material(const MaterialData& mat) noexcept {
         return false;
     }
     return true;
+}
+
+std::string_view arena_asset_filename(std::string_view arena_id) noexcept {
+    if (arena_id == "desert_courtyard") {
+        return "arena_desert_courtyard.glb";
+    }
+    if (arena_id == "sky_colosseum") {
+        return "arena_sky_colosseum.glb";
+    }
+    if (arena_id == "warehouse") {
+        return "arena_warehouse.glb";
+    }
+    if (arena_id == "cyber_lab") {
+        return "arena_cyber_lab.glb";
+    }
+    if (arena_id == "minimal") {
+        return "arena_minimal.glb";
+    }
+    return "arena_shooting_range.glb";
+}
+
+std::string arena_id_from_asset_path(std::string_view asset_path) {
+    if (asset_path.find("desert_courtyard") != std::string_view::npos) {
+        return "desert_courtyard";
+    }
+    if (asset_path.find("sky_colosseum") != std::string_view::npos) {
+        return "sky_colosseum";
+    }
+    if (asset_path.find("warehouse") != std::string_view::npos) {
+        return "warehouse";
+    }
+    if (asset_path.find("cyber_lab") != std::string_view::npos) {
+        return "cyber_lab";
+    }
+    if (asset_path.find("arena_minimal") != std::string_view::npos) {
+        return "minimal";
+    }
+    if (asset_path.find("shooting_range") != std::string_view::npos) {
+        return "shooting_range";
+    }
+    return "shooting_range";
 }
 
 } // namespace
@@ -45,6 +91,18 @@ Status Application::initialize(const RuntimePaths& paths, const LaunchOptions& o
     if (Status cfg_st = load_app_config(paths_.config_path, config_); !cfg_st.ok()) {
         std::cerr << "[config] " << cfg_st.message() << " (using defaults)\n";
         push_toast("Config parse warning: using defaults");
+    }
+
+    if (!options_.initial_arena.empty()) {
+        config_.video.selected_arena = options_.initial_arena;
+    }
+    if (!options_.initial_weapon.empty()) {
+        if (options_.initial_weapon == "none" || options_.initial_weapon == "off") {
+            config_.video.viewmodel_enabled = false;
+        } else {
+            config_.video.viewmodel_enabled = true;
+            config_.video.viewmodel_weapon = options_.initial_weapon;
+        }
     }
 
     platform_ = create_platform();
@@ -146,14 +204,17 @@ Application::upload_model_asset(const ModelAsset& model, bool target_tint_rules)
 
     std::vector<MaterialHandle> mat_handles;
     std::vector<bool> mat_tint_flags;
+    std::vector<bool> mat_has_albedo;
     mat_handles.reserve(model.materials.size());
     mat_tint_flags.reserve(model.materials.size());
+    mat_has_albedo.reserve(model.materials.size());
     for (const MaterialData& mat : model.materials) {
         auto created = renderer_->create_material(
             mat, resolve_tex(mat.albedo_texture_index), resolve_tex(mat.normal_texture_index),
             resolve_tex(mat.metallic_roughness_texture_index));
         mat_handles.push_back(created.ok() ? created.value() : MaterialHandle{});
         mat_tint_flags.push_back(target_tint_rules ? should_tint_material(mat) : true);
+        mat_has_albedo.push_back(mat.albedo_texture_index >= 0);
     }
 
     std::vector<UploadedModelPart> parts;
@@ -168,13 +229,147 @@ Application::upload_model_asset(const ModelAsset& model, bool target_tint_rules)
         }
         MaterialHandle mat_h;
         bool tint = true;
+        bool has_albedo = false;
         if (mesh.material_index < mat_handles.size()) {
             mat_h = mat_handles[mesh.material_index];
             tint = mat_tint_flags[mesh.material_index];
+            has_albedo = mat_has_albedo[mesh.material_index];
         }
-        parts.push_back({mesh_h.value(), mat_h, tint});
+        parts.push_back({mesh_h.value(), mat_h, tint, has_albedo});
     }
     return parts;
+}
+
+std::string Application::resolve_arena_id(const ScenarioDefinition* scenario) const {
+    if (!config_.video.selected_arena.empty() && config_.video.selected_arena != "auto") {
+        return config_.video.selected_arena;
+    }
+    if (scenario != nullptr && !scenario->arena.model_asset.empty()) {
+        return arena_id_from_asset_path(scenario->arena.model_asset);
+    }
+    return "shooting_range";
+}
+
+void Application::ensure_arena_loaded(std::string_view arena_id) {
+    const std::string key(arena_id);
+    active_arena_id_ = key;
+    if (arena_cache_.contains(key)) {
+        return;
+    }
+
+    const std::filesystem::path glb_path =
+        paths_.assets_dir / "models" / arena_asset_filename(arena_id);
+    std::vector<UploadedModelPart> parts;
+    if (std::filesystem::exists(glb_path)) {
+        auto loaded = asset_loader_->load_glb(glb_path);
+        if (loaded.ok()) {
+            for (MaterialData& m : loaded.value().materials) {
+                if ((key == "minimal" || key == "cyber_lab") &&
+                    (m.name == "ArenaWallMat" || m.name == "ArenaFloorMat")) {
+                    m.procedural_grid = true;
+                }
+            }
+            parts = upload_model_asset(loaded.value(), false);
+        }
+    }
+    if (parts.empty()) {
+        const ModelAsset fallback_arena = asset_loader_->generate_arena_room({12.0f, 6.0f, 14.0f});
+        parts = upload_model_asset(fallback_arena, false);
+    }
+    arena_cache_[key] = std::move(parts);
+}
+
+EnvironmentLighting Application::lighting_for_arena(std::string_view arena_id) const {
+    EnvironmentLighting l;
+    if (arena_id == "desert_courtyard") {
+        // Warm golden sunlit Mediterranean courtyard with open blue daylight sky.
+        l.sun.direction = {-0.38f, -0.78f, -0.49f};
+        l.sun.intensity = 3.60f;
+        l.sun.color = {1.0f, 0.94f, 0.80f};
+        l.sky_ambient = {0.36f, 0.46f, 0.62f};
+        l.ground_ambient = {0.26f, 0.21f, 0.15f};
+        l.clear_color = {0.38f, 0.62f, 0.90f, 1.0f};
+        l.exposure = 1.05f;
+        l.fog_strength = 0.10f;
+        l.point_lights = {
+            PointLight{{-8.5f, 3.3f, -5.0f}, 16.0f, {1.0f, 0.78f, 0.42f}, 6.0f},
+            PointLight{{8.5f, 3.3f, -5.0f}, 16.0f, {1.0f, 0.78f, 0.42f}, 6.0f},
+        };
+    } else if (arena_id == "sky_colosseum") {
+        // Open-air sunlit marble colosseum floating high in a crisp azure sky.
+        l.sun.direction = {-0.34f, -0.76f, -0.55f};
+        l.sun.intensity = 3.85f;
+        l.sun.color = {1.0f, 0.96f, 0.88f};
+        l.sky_ambient = {0.42f, 0.56f, 0.76f};
+        l.ground_ambient = {0.26f, 0.25f, 0.24f};
+        l.clear_color = {0.32f, 0.60f, 0.93f, 1.0f};
+        l.exposure = 1.02f;
+        l.fog_strength = 0.08f;
+        l.point_lights = {
+            PointLight{{-7.8f, 2.5f, -15.1f}, 14.0f, {0.22f, 0.86f, 1.0f}, 8.0f},
+            PointLight{{7.8f, 2.5f, -15.1f}, 14.0f, {0.22f, 0.86f, 1.0f}, 8.0f},
+        };
+    } else if (arena_id == "warehouse") {
+        // Industrial high-bay warehouse with warm overhead sodium lamps.
+        l.sun.direction = {-0.25f, -0.92f, -0.30f};
+        l.sun.intensity = 1.85f;
+        l.sun.color = {0.96f, 0.92f, 0.86f};
+        l.sky_ambient = {0.18f, 0.21f, 0.25f};
+        l.ground_ambient = {0.10f, 0.10f, 0.11f};
+        l.clear_color = {0.06f, 0.07f, 0.08f, 1.0f};
+        l.exposure = 1.12f;
+        l.fog_strength = 0.22f;
+        l.point_lights = {
+            PointLight{{0.0f, 8.6f, -5.5f}, 28.0f, {1.0f, 0.88f, 0.72f}, 28.0f},
+            PointLight{{-5.5f, 8.6f, 0.0f}, 24.0f, {1.0f, 0.86f, 0.68f}, 18.0f},
+            PointLight{{5.5f, 8.6f, 0.0f}, 24.0f, {1.0f, 0.86f, 0.68f}, 18.0f},
+            PointLight{{0.0f, 8.6f, 5.5f}, 24.0f, {0.95f, 0.90f, 0.82f}, 16.0f},
+        };
+    } else if (arena_id == "cyber_lab") {
+        // Sleek dark high-contrast esports training arena.
+        l.sun.direction = {-0.30f, -0.88f, -0.36f};
+        l.sun.intensity = 2.50f;
+        l.sun.color = {0.92f, 0.97f, 1.0f};
+        l.sky_ambient = {0.16f, 0.22f, 0.30f};
+        l.ground_ambient = {0.07f, 0.09f, 0.13f};
+        l.clear_color = {0.04f, 0.05f, 0.08f, 1.0f};
+        l.exposure = 1.10f;
+        l.fog_strength = 0.26f;
+        l.point_lights = {
+            PointLight{{0.0f, 9.2f, -5.0f}, 28.0f, {0.55f, 0.92f, 1.0f}, 24.0f},
+            PointLight{{0.0f, 9.2f, 4.0f}, 26.0f, {1.0f, 0.62f, 0.44f}, 16.0f},
+        };
+    } else if (arena_id == "minimal") {
+        // Classic distraction-free pro grid studio.
+        l.sun.direction = {-0.32f, -0.86f, -0.39f};
+        l.sun.intensity = 2.75f;
+        l.sun.color = {1.0f, 0.98f, 0.94f};
+        l.sky_ambient = {0.22f, 0.26f, 0.34f};
+        l.ground_ambient = {0.09f, 0.11f, 0.14f};
+        l.clear_color = {0.05f, 0.06f, 0.09f, 1.0f};
+        l.exposure = 1.08f;
+        l.fog_strength = 0.28f;
+        l.point_lights = {
+            PointLight{{0.0f, 9.5f, -5.0f}, 30.0f, {0.90f, 0.96f, 1.0f}, 22.0f},
+            PointLight{{0.0f, 9.5f, 5.0f}, 30.0f, {0.95f, 0.96f, 1.0f}, 16.0f},
+        };
+    } else {
+        // Tactical indoor shooting range: crisp neutral LED bay lights.
+        l.sun.direction = {-0.28f, -0.90f, -0.34f};
+        l.sun.intensity = 2.60f;
+        l.sun.color = {0.98f, 0.98f, 0.96f};
+        l.sky_ambient = {0.24f, 0.26f, 0.30f};
+        l.ground_ambient = {0.13f, 0.13f, 0.14f};
+        l.clear_color = {0.08f, 0.09f, 0.11f, 1.0f};
+        l.exposure = 1.12f;
+        l.fog_strength = 0.16f;
+        l.point_lights = {
+            PointLight{{0.0f, 9.0f, -6.0f}, 28.0f, {0.96f, 0.98f, 1.0f}, 26.0f},
+            PointLight{{0.0f, 9.0f, 0.0f}, 28.0f, {0.96f, 0.98f, 1.0f}, 22.0f},
+            PointLight{{0.0f, 9.0f, 6.0f}, 26.0f, {0.98f, 0.96f, 0.92f}, 18.0f},
+        };
+    }
+    return l;
 }
 
 Status Application::load_initial_assets() {
@@ -190,25 +385,10 @@ Status Application::load_initial_assets() {
     }
     target_material_ = mat_res.value();
 
-    // Arena model: prefer exported Blender GLB, fall back seamlessly to procedural grid arena.
-    const std::filesystem::path arena_glb = paths_.assets_dir / "models" / "arena_minimal.glb";
-    if (std::filesystem::exists(arena_glb)) {
-        auto loaded = asset_loader_->load_glb(arena_glb);
-        if (loaded.ok()) {
-            for (MaterialData& m : loaded.value().materials) {
-                if (m.name == "ArenaWallMat" || m.name == "ArenaFloorMat") {
-                    m.procedural_grid = true;
-                }
-            }
-            arena_parts_ = upload_model_asset(loaded.value(), false);
-        }
-    }
-    if (arena_parts_.empty()) {
-        const ModelAsset fallback_arena = asset_loader_->generate_arena_room({12.0f, 6.0f, 14.0f});
-        arena_parts_ = upload_model_asset(fallback_arena, false);
-    }
+    // Load initial preferred arena.
+    ensure_arena_loaded(resolve_arena_id(nullptr));
 
-    // Target sphere visual model (upload all submeshes so core + equatorial ring render together).
+    // Target sphere visual model.
     const std::filesystem::path sphere_glb = paths_.assets_dir / "models" / "target_sphere.glb";
     if (std::filesystem::exists(sphere_glb)) {
         auto loaded = asset_loader_->load_glb(sphere_glb);
@@ -222,10 +402,10 @@ Status Application::load_initial_assets() {
         if (!uploaded.ok()) {
             return Status::error(uploaded.error().code, uploaded.error().message);
         }
-        sphere_target_parts_.push_back({uploaded.value(), target_material_, true});
+        sphere_target_parts_.push_back({uploaded.value(), target_material_, true, false});
     }
 
-    // Target humanoid bot visual model (all submeshes: head, visor, armor chest, shoulders, legs).
+    // Realistic tactical soldier humanoid bot visual model.
     const std::filesystem::path bot_glb = paths_.assets_dir / "models" / "target_bot.glb";
     if (std::filesystem::exists(bot_glb)) {
         auto loaded = asset_loader_->load_glb(bot_glb);
@@ -246,17 +426,22 @@ Status Application::load_initial_assets() {
         if (!uploaded.ok()) {
             return Status::error(uploaded.error().code, uploaded.error().message);
         }
-        capsule_target_parts_.push_back({uploaded.value(), target_material_, true});
+        capsule_target_parts_.push_back({uploaded.value(), target_material_, true, false});
     }
 
-    // Optional viewmodel GLB.
-    const std::filesystem::path vm_glb = paths_.assets_dir / "models" / "viewmodel_minimal.glb";
-    if (std::filesystem::exists(vm_glb)) {
-        auto loaded = asset_loader_->load_glb(vm_glb);
-        if (loaded.ok()) {
-            viewmodel_parts_ = upload_model_asset(loaded.value(), false);
+    // Load weapon viewmodels (HK 416 rifle, TTI Pit Viper pistol, and minimal fallback).
+    const auto load_vm = [&](const char* key, const char* filename) {
+        const std::filesystem::path full = paths_.assets_dir / "models" / filename;
+        if (std::filesystem::exists(full)) {
+            auto loaded = asset_loader_->load_glb(full);
+            if (loaded.ok() && !loaded.value().meshes.empty()) {
+                viewmodel_models_[key] = upload_model_asset(loaded.value(), false);
+            }
         }
-    }
+    };
+    load_vm("rifle", "viewmodel_rifle.glb");
+    load_vm("pistol", "viewmodel_pistol.glb");
+    load_vm("minimal", "viewmodel_minimal.glb");
 
     return Status::ok_status();
 }
@@ -309,6 +494,24 @@ void Application::ensure_scenario_mesh_assets(const ScenarioDefinition& scenario
     }
 }
 
+void Application::pause_run() {
+    simulation_->set_paused(true);
+    screen_ = UiScreen::PauseOverlay;
+    resume_grace_frames_ = 0;
+}
+
+void Application::resume_from_pause() {
+    simulation_->set_paused(false);
+    screen_ = UiScreen::InGameHud;
+    if (platform_) {
+        platform_->focus_window();
+    }
+    // Brief grace period prevents Windows/SDL relative-mouse focus transitions from
+    // spuriously re-triggering auto-pause, and prevents clicking "Resume" from firing a shot.
+    resume_grace_frames_ = 6;
+    suppress_next_fire_ = true;
+}
+
 void Application::select_and_start_scenario(std::string_view scenario_id, bool start_immediately) {
     auto found = scenario_repo_->find_scenario(scenario_id);
     if (!found.ok()) {
@@ -316,6 +519,7 @@ void Application::select_and_start_scenario(std::string_view scenario_id, bool s
         return;
     }
     ensure_scenario_mesh_assets(found.value());
+    ensure_arena_loaded(resolve_arena_id(&found.value()));
     if (Status st = simulation_->load_scenario(found.value(), config_.aim, 0); !st.ok()) {
         push_toast("Failed to load scenario: " + st.message());
         return;
@@ -323,6 +527,11 @@ void Application::select_and_start_scenario(std::string_view scenario_id, bool s
     if (start_immediately) {
         simulation_->start_run();
         screen_ = UiScreen::InGameHud;
+        if (platform_) {
+            platform_->focus_window();
+        }
+        resume_grace_frames_ = 6;
+        suppress_next_fire_ = true;
     }
 }
 
@@ -374,6 +583,7 @@ void Application::apply_updated_config(const AppConfig& next_cfg) {
     const bool present_changed = next_cfg.video.present_mode != config_.video.present_mode;
     const bool fs_changed =
         next_cfg.video.borderless_fullscreen != config_.video.borderless_fullscreen;
+    const bool arena_changed = next_cfg.video.selected_arena != config_.video.selected_arena;
 
     config_ = next_cfg;
     simulation_->update_aim_config(config_.aim);
@@ -385,6 +595,9 @@ void Application::apply_updated_config(const AppConfig& next_cfg) {
     }
     if (fs_changed) {
         (void)platform_->set_borderless_fullscreen(config_.video.borderless_fullscreen);
+    }
+    if (arena_changed) {
+        ensure_arena_loaded(resolve_arena_id(simulation_->active_scenario()));
     }
     (void)save_app_config(paths_.config_path, config_);
 }
@@ -416,10 +629,14 @@ void Application::handle_ui_actions(const std::vector<UiAction>& actions) {
         case UiAction::Type::RestartRun:
             simulation_->restart_run();
             screen_ = UiScreen::InGameHud;
+            if (platform_) {
+                platform_->focus_window();
+            }
+            resume_grace_frames_ = 6;
+            suppress_next_fire_ = true;
             break;
         case UiAction::Type::ResumeRun:
-            simulation_->set_paused(false);
-            screen_ = UiScreen::InGameHud;
+            resume_from_pause();
             break;
         case UiAction::Type::AbortToMenu:
             simulation_->abort_run();
@@ -499,25 +716,28 @@ void Application::push_toast(std::string message) {
 SceneFrame Application::build_scene_frame() const {
     SceneFrame frame;
     frame.camera = simulation_->camera();
-    frame.lighting.sun.direction = {-0.32f, -0.86f, -0.39f};
-    frame.lighting.sun.intensity = 2.75f;
-    frame.lighting.sun.color = {1.0f, 0.98f, 0.94f};
-    frame.lighting.sky_ambient = {0.22f, 0.26f, 0.34f};
-    frame.lighting.ground_ambient = {0.09f, 0.11f, 0.14f};
-    frame.lighting.clear_color = {0.05f, 0.06f, 0.09f, 1.0f};
-    frame.lighting.exposure = 1.08f;
-    frame.lighting.point_lights = {
-        PointLight{{0.0f, 9.5f, -5.0f}, 30.0f, {0.90f, 0.96f, 1.0f}, 22.0f},
-        PointLight{{0.0f, 9.5f, 5.0f}, 30.0f, {0.95f, 0.96f, 1.0f}, 16.0f},
-    };
+    frame.lighting = lighting_for_arena(active_arena_id_);
+    frame.viewmodel_fov_deg = config_.video.viewmodel_fov_deg;
 
-    frame.opaque_instances.reserve(arena_parts_.size());
-    for (const UploadedModelPart& part : arena_parts_) {
-        RenderInstance inst;
-        inst.mesh = part.mesh;
-        inst.material = part.material;
-        inst.model_matrix = math::mat4::identity();
-        frame.opaque_instances.push_back(inst);
+    // Brief warm muzzle-flash light when firing with the weapon viewmodel visible.
+    if (config_.video.viewmodel_enabled && vm_muzzle_flash_ > 0.01f &&
+        frame.lighting.point_lights.size() < 8u) {
+        const CameraState& cam = frame.camera;
+        const math::vec3 muzzle_pos =
+            cam.position + cam.right() * 0.20f - cam.up() * 0.14f + cam.forward() * 0.85f;
+        frame.lighting.point_lights.push_back(
+            PointLight{muzzle_pos, 9.0f, {1.0f, 0.76f, 0.36f}, 18.0f * vm_muzzle_flash_});
+    }
+
+    if (const auto arena_it = arena_cache_.find(active_arena_id_); arena_it != arena_cache_.end()) {
+        frame.opaque_instances.reserve(arena_it->second.size());
+        for (const UploadedModelPart& part : arena_it->second) {
+            RenderInstance inst;
+            inst.mesh = part.mesh;
+            inst.material = part.material;
+            inst.model_matrix = math::mat4::identity();
+            frame.opaque_instances.push_back(inst);
+        }
     }
 
     const auto targets = simulation_->targets();
@@ -534,16 +754,22 @@ SceneFrame Application::build_scene_frame() const {
             model_parts = &capsule_target_parts_;
         }
 
+        const bool is_textured_humanoid =
+            !model_parts->empty() && model_parts->front().has_albedo_texture;
+
         if (t.shape == HitShapeType::Capsule) {
-            const float radial = std::max(0.05f, t.radius) / 0.42f;
             const float vertical = std::max(0.1f, t.half_height + t.radius);
-            visual_scale = {radial, vertical, radial};
+            if (is_textured_humanoid) {
+                // Keep natural human proportions on realistic soldier models.
+                visual_scale = {vertical, vertical, vertical};
+            } else {
+                const float radial = std::max(0.05f, t.radius) / 0.42f;
+                visual_scale = {radial, vertical, radial};
+            }
         } else if (t.shape == HitShapeType::Sphere) {
             visual_scale = {t.radius, t.radius, t.radius};
         }
 
-        // Pure high-HP tracking bots stay full health visually; killable multi-HP bots display
-        // progressive damage tint + diegetic HP band in pbr.frag.
         const float hp_frac =
             (t.max_hp > 1.0f && t.max_hp < 500.0f) ? math::saturate(t.hp / t.max_hp) : 1.0f;
         const math::mat4 model_mat =
@@ -557,22 +783,61 @@ SceneFrame Application::build_scene_frame() const {
             inst.tint_color = part.apply_target_tint ? t.color : math::vec4{1.0f, 1.0f, 1.0f, 1.0f};
             inst.hit_flash = t.hit_flash;
             inst.health_fraction = hp_frac;
+            inst.rim_strength = part.has_albedo_texture ? 0.28f : 0.68f;
             frame.target_instances.push_back(inst);
         }
     }
 
-    if (config_.video.viewmodel_enabled && screen_ == UiScreen::InGameHud &&
-        !viewmodel_parts_.empty()) {
-        const CameraState& cam = frame.camera;
-        const math::vec3 vm_pos =
-            cam.position + cam.right() * 0.22f - cam.up() * 0.20f + cam.forward() * 0.42f;
-        const math::mat4 vm_mat = math::mat4::trs(vm_pos, cam.orientation(), {1.0f, 1.0f, 1.0f});
-        for (const UploadedModelPart& part : viewmodel_parts_) {
-            RenderInstance inst;
-            inst.mesh = part.mesh;
-            inst.material = part.material;
-            inst.model_matrix = vm_mat;
-            frame.viewmodel_instances.push_back(inst);
+    if (config_.video.viewmodel_enabled &&
+        (screen_ == UiScreen::InGameHud || screen_ == UiScreen::PauseOverlay)) {
+        const std::vector<UploadedModelPart>* vm_parts = nullptr;
+        if (const auto it = viewmodel_models_.find(config_.video.viewmodel_weapon);
+            it != viewmodel_models_.end() && !it->second.empty()) {
+            vm_parts = &it->second;
+        } else if (const auto it_r = viewmodel_models_.find("rifle");
+                   it_r != viewmodel_models_.end() && !it_r->second.empty()) {
+            vm_parts = &it_r->second;
+        } else if (const auto it_m = viewmodel_models_.find("minimal");
+                   it_m != viewmodel_models_.end() && !it_m->second.empty()) {
+            vm_parts = &it_m->second;
+        }
+
+        if (vm_parts != nullptr) {
+            const CameraState& cam = frame.camera;
+            const bool is_pistol = (config_.video.viewmodel_weapon == "pistol");
+            const bool is_rifle = (config_.video.viewmodel_weapon == "rifle");
+
+            const float idle_bob_x = std::sin(elapsed_s_ * 1.85f) * 0.0022f;
+            const float idle_bob_y = std::cos(elapsed_s_ * 3.70f) * 0.0018f;
+
+            const float right_off = is_pistol ? 0.18f : (is_rifle ? 0.22f : 0.22f);
+            const float down_off = is_pistol ? 0.16f : (is_rifle ? 0.19f : 0.20f);
+            const float fwd_off = is_pistol ? 0.36f : (is_rifle ? 0.48f : 0.42f);
+            const float vm_scale = is_pistol ? 1.00f : (is_rifle ? 0.86f : 1.0f);
+
+            const float recoil_back = vm_recoil_ * (is_pistol ? 0.032f : 0.042f);
+            const float recoil_pitch = vm_recoil_ * (is_pistol ? 0.14f : 0.075f);
+            const float reload_drop = vm_reload_tilt_ * 0.09f;
+
+            const math::vec3 vm_pos =
+                cam.position + cam.right() * (right_off + idle_bob_x - vm_sway_x_) -
+                cam.up() * (down_off - idle_bob_y + vm_sway_y_ + reload_drop) +
+                cam.forward() * (fwd_off - recoil_back);
+
+            // Slight natural inward cant + recoil pitch + sway + reload roll.
+            const math::quat local_rot = math::quat::from_euler_yxz(
+                0.035f - vm_sway_x_ * 1.2f, recoil_pitch - vm_sway_y_ * 1.2f - vm_reload_tilt_ * 0.35f,
+                -vm_reload_tilt_ * 0.42f - vm_sway_x_ * 1.8f);
+            const math::quat vm_rot = cam.orientation() * local_rot;
+            const math::mat4 vm_mat = math::mat4::trs(vm_pos, vm_rot, {vm_scale, vm_scale, vm_scale});
+
+            for (const UploadedModelPart& part : *vm_parts) {
+                RenderInstance inst;
+                inst.mesh = part.mesh;
+                inst.material = part.material;
+                inst.model_matrix = vm_mat;
+                frame.viewmodel_instances.push_back(inst);
+            }
         }
     }
 
@@ -617,6 +882,7 @@ int Application::run() {
         const std::uint64_t delta_ns = now_ns >= prev_ns ? (now_ns - prev_ns) : 0ull;
         const double dt_s = std::clamp(static_cast<double>(delta_ns) * 1.0e-9, 0.0, 0.1);
         prev_ns = now_ns;
+        elapsed_s_ += static_cast<float>(dt_s);
 
         FrameTiming timing;
         timing.dt_seconds = dt_s;
@@ -639,7 +905,6 @@ int Application::run() {
             simulation_->set_viewport_aspect(fb_extent.aspect_ratio());
         }
 
-        // Sync UI backend if swapchain was rebuilt due to resize, present-mode, or OUT_OF_DATE.
         const std::uint64_t sc_gen = renderer_->swapchain_generation();
         if (sc_gen != last_swapchain_gen_) {
             last_swapchain_gen_ = sc_gen;
@@ -654,47 +919,101 @@ int Application::run() {
             apply_updated_config(toggled);
         }
 
-        if (screen_ == UiScreen::InGameHud && !platform_->is_focused()) {
-            simulation_->set_paused(true);
-            screen_ = UiScreen::PauseOverlay;
+        // Quick hotkey (V) to show/hide weapon viewmodel anytime during gameplay or pause.
+        if (input.was_key_pressed(Key::V) &&
+            (screen_ == UiScreen::InGameHud || screen_ == UiScreen::PauseOverlay)) {
+            AppConfig toggled = config_;
+            toggled.video.viewmodel_enabled = !toggled.video.viewmodel_enabled;
+            apply_updated_config(toggled);
+            push_toast(toggled.video.viewmodel_enabled ? "Weapon Viewmodel: ON"
+                                                       : "Weapon Viewmodel: OFF");
+        }
+
+        if (resume_grace_frames_ > 0u) {
+            --resume_grace_frames_;
+        }
+
+        // Auto-pause only on genuine focus loss (not during the brief resume transition).
+        if (screen_ == UiScreen::InGameHud && resume_grace_frames_ == 0u &&
+            !platform_->is_focused()) {
+            pause_run();
         }
 
         if (input.was_key_pressed(Key::Escape)) {
             if (screen_ == UiScreen::InGameHud) {
-                simulation_->set_paused(true);
-                screen_ = UiScreen::PauseOverlay;
+                pause_run();
             } else if (screen_ == UiScreen::PauseOverlay) {
-                simulation_->set_paused(false);
-                screen_ = UiScreen::InGameHud;
+                resume_from_pause();
+            } else if (simulation_->metrics().phase == RunPhase::Paused) {
+                // Returning from Settings/menus while a run is paused goes cleanly back to Pause.
+                screen_ = UiScreen::PauseOverlay;
             }
         }
 
         if (input.was_key_pressed(Key::R) &&
             (screen_ == UiScreen::InGameHud || screen_ == UiScreen::PauseOverlay)) {
-            simulation_->restart_run();
-            screen_ = UiScreen::InGameHud;
+            const ScenarioDefinition* active = simulation_->active_scenario();
+            const bool manual_reload_only =
+                (screen_ == UiScreen::InGameHud && active != nullptr &&
+                 active->weapon.magazine_size > 0u);
+            if (!manual_reload_only) {
+                simulation_->restart_run();
+                screen_ = UiScreen::InGameHud;
+                resume_grace_frames_ = 6;
+            }
         }
 
-        const bool want_relative = (screen_ == UiScreen::InGameHud && platform_->is_focused());
+        const bool want_relative =
+            (screen_ == UiScreen::InGameHud && (platform_->is_focused() || resume_grace_frames_ > 0u));
         if (want_relative != relative_mouse_active_) {
             if (platform_->set_relative_mouse_mode(want_relative).ok()) {
                 relative_mouse_active_ = want_relative;
             }
         }
 
+        // During InGameHud all HUD windows use NoInputs, so never let stale ImGui mouse
+        // capture lock out aiming/firing after resuming from the Pause menu.
         const InputSnapshot empty_input;
-        const bool pass_sim_input = (screen_ == UiScreen::InGameHud && !ui_->wants_mouse_capture());
-        simulation_->step(timing, pass_sim_input ? input : empty_input, sim_events);
+        InputSnapshot sim_input = input;
+        if (suppress_next_fire_) {
+            sim_input.mouse_dx = 0.0f;
+            sim_input.mouse_dy = 0.0f;
+            sim_input.mouse_down[static_cast<std::size_t>(MouseButton::Left)] = false;
+            sim_input.mouse_pressed[static_cast<std::size_t>(MouseButton::Left)] = false;
+            suppress_next_fire_ = false;
+        }
+        const bool pass_sim_input = (screen_ == UiScreen::InGameHud);
+        simulation_->step(timing, pass_sim_input ? sim_input : empty_input, sim_events);
+
+        // Update first-person weapon viewmodel recoil, sway, reload tilt, and muzzle flash.
+        const float dt_f = static_cast<float>(dt_s);
+        vm_recoil_ = std::max(0.0f, vm_recoil_ * std::exp(-16.0f * dt_f) - 0.15f * dt_f);
+        vm_muzzle_flash_ = std::max(0.0f, vm_muzzle_flash_ - dt_f * 26.0f);
+        const float target_sway_x =
+            pass_sim_input ? math::clamp(sim_input.mouse_dx * 0.00018f, -0.025f, 0.025f) : 0.0f;
+        const float target_sway_y =
+            pass_sim_input ? math::clamp(sim_input.mouse_dy * 0.00018f, -0.020f, 0.020f) : 0.0f;
+        const float sway_blend = std::min(1.0f, dt_f * 14.0f);
+        vm_sway_x_ += (target_sway_x - vm_sway_x_) * sway_blend;
+        vm_sway_y_ += (target_sway_y - vm_sway_y_) * sway_blend;
+        const float target_reload = simulation_->metrics().reloading ? 1.0f : 0.0f;
+        vm_reload_tilt_ += (target_reload - vm_reload_tilt_) * std::min(1.0f, dt_f * 10.0f);
 
         if (audio_ && !sim_events.empty()) {
             audio_->handle_sim_events(sim_events);
         }
 
         hitmarker_alpha_ =
-            std::max(0.0f, hitmarker_alpha_ - static_cast<float>(dt_s) / kHitmarkerFadeSeconds);
+            std::max(0.0f, hitmarker_alpha_ - dt_f / kHitmarkerFadeSeconds);
         for (const SimEvent& ev : sim_events) {
-            if (ev.type == SimEvent::Type::TargetHit ||
-                ev.type == SimEvent::Type::TrackingTickHit) {
+            if (ev.type == SimEvent::Type::ShotFired) {
+                vm_recoil_ = std::min(1.0f, vm_recoil_ + 0.85f);
+                vm_muzzle_flash_ = 1.0f;
+            } else if (ev.type == SimEvent::Type::TrackingTickHit) {
+                hitmarker_alpha_ = 1.0f;
+                hitmarker_kill_ = false;
+                vm_recoil_ = std::min(0.45f, vm_recoil_ + 0.16f);
+            } else if (ev.type == SimEvent::Type::TargetHit) {
                 hitmarker_alpha_ = 1.0f;
                 hitmarker_kill_ = false;
             } else if (ev.type == SimEvent::Type::TargetKilled) {
@@ -714,7 +1033,7 @@ int Application::run() {
         toast_strings.clear();
         std::size_t write = 0;
         for (std::size_t i = 0; i < toasts_.size(); ++i) {
-            toasts_[i].remaining_s -= static_cast<float>(dt_s);
+            toasts_[i].remaining_s -= dt_f;
             if (toasts_[i].remaining_s > 0.0f) {
                 toast_strings.push_back(toasts_[i].text);
                 if (write != i) {
@@ -750,6 +1069,13 @@ int Application::run() {
             ui_->end_frame();
 
             const SceneFrame scene = build_scene_frame();
+            if (!options_.screenshot_path.empty()) {
+                const std::uint64_t target_frame =
+                    options_.smoke_test_frames > 1u ? (options_.smoke_test_frames - 1u) : 2u;
+                if (frame_index == target_frame) {
+                    renderer_->request_frame_capture(options_.screenshot_path);
+                }
+            }
             if (Status rst = renderer_->render_frame(scene); !rst.ok()) {
                 std::cerr << "[renderer] " << rst.message() << "\n";
                 running_ = false;
@@ -776,7 +1102,7 @@ void Application::shutdown() {
         return;
     }
 
-    if (initialized_) {
+    if (initialized_ && options_.smoke_test_frames == 0u && options_.screenshot_path.empty()) {
         (void)save_app_config(paths_.config_path, config_);
     }
 
@@ -803,14 +1129,8 @@ void Application::shutdown() {
         platform_->shutdown();
         platform_.reset();
     }
-
-    simulation_.reset();
-    scenario_repo_.reset();
-    movement_registry_.reset();
-    stats_store_.reset();
-    asset_loader_.reset();
-    arena_parts_.clear();
-    viewmodel_parts_.clear();
+    arena_cache_.clear();
+    viewmodel_models_.clear();
     sphere_target_parts_.clear();
     capsule_target_parts_.clear();
     custom_target_models_.clear();

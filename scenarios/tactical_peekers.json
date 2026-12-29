@@ -1,0 +1,63 @@
+{
+  "schema_version": 1,
+  "id": "tactical_peekers",
+  "name": "Killhouse Peekers",
+  "description": "Realistic tactical soldiers jiggle-peeking at combat lanes inside the industrial warehouse.",
+  "author": "aimtrainer",
+  "tags": ["clicking", "tactical", "peek", "bot", "warehouse"],
+  "mode": "clicking",
+  "duration_seconds": 60.0,
+  "countdown_seconds": 3.0,
+  "arena": {
+    "model_asset": "models/arena_warehouse.glb",
+    "room_half_extents": [12.0, 6.0, 14.0],
+    "player_spawn": [0.0, 1.7, 8.0],
+    "player_initial_yaw_deg": 0.0,
+    "player_initial_pitch_deg": 0.0,
+    "allow_player_movement": false
+  },
+  "weapon": {
+    "automatic": false,
+    "fire_rate_hz": 8.0,
+    "damage_per_hit": 1.0,
+    "continuous_beam": false,
+    "spread_rad": 0.0,
+    "magazine_size": 30,
+    "reload_time_s": 1.35
+  },
+  "spawn": {
+    "pattern": "random_volume",
+    "volume_min": [-5.2, 0.90, -5.5],
+    "volume_max": [5.2, 0.95, -2.5],
+    "min_target_separation": 2.2,
+    "simultaneous_targets": 2,
+    "respawn_delay_s": 0.15
+  },
+  "scoring": {
+    "points_per_hit": 150.0,
+    "points_per_kill": 100.0,
+    "points_per_miss": -20.0,
+    "points_per_second_on_target": 0.0,
+    "multiply_by_accuracy": true
+  },
+  "targets": [
+    {
+      "id": "peeker_soldier",
+      "shape": "capsule",
+      "mesh_asset": "models/target_bot.glb",
+      "radius": 0.34,
+      "half_height": 0.56,
+      "max_hp": 1.0,
+      "color": [1.0, 1.0, 1.0, 1.0],
+      "spawn_weight": 1.0,
+      "movement": {
+        "type": "jiggle_peek",
+        "speed_min": 5.5,
+        "speed_max": 7.5,
+        "amplitude": 1.8,
+        "direction_change_min_s": 0.28,
+        "direction_change_max_s": 0.72
+      }
+    }
+  ]
+}

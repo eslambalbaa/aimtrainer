@@ -1,0 +1,56 @@
+{
+  "schema_version": 1,
+  "id": "pokeball_switch",
+  "name": "Pokeball Speed Switch",
+  "description": "Hold fire to chain rapid 2-HP kills across five small spheres arranged along a wide arc.",
+  "author": "aimtrainer",
+  "tags": ["switching", "speed", "pokeball", "arc"],
+  "mode": "switching",
+  "duration_seconds": 60.0,
+  "countdown_seconds": 3.0,
+  "arena": {
+    "model_asset": "models/arena_cyber_lab.glb",
+    "room_half_extents": [12.0, 6.0, 14.0],
+    "player_spawn": [0.0, 1.7, 8.0],
+    "player_initial_yaw_deg": 0.0,
+    "player_initial_pitch_deg": 0.0,
+    "allow_player_movement": false
+  },
+  "weapon": {
+    "automatic": true,
+    "fire_rate_hz": 16.0,
+    "damage_per_hit": 1.0,
+    "continuous_beam": false,
+    "spread_rad": 0.0,
+    "magazine_size": 0,
+    "reload_time_s": 0.0
+  },
+  "spawn": {
+    "pattern": "arc",
+    "volume_min": [-5.8, 1.1, -5.0],
+    "volume_max": [5.8, 4.1, -4.0],
+    "min_target_separation": 1.25,
+    "simultaneous_targets": 5,
+    "respawn_delay_s": 0.05
+  },
+  "scoring": {
+    "points_per_hit": 80.0,
+    "points_per_kill": 200.0,
+    "points_per_miss": 0.0,
+    "points_per_second_on_target": 0.0,
+    "multiply_by_accuracy": true
+  },
+  "targets": [
+    {
+      "id": "pokeball_orb",
+      "shape": "sphere",
+      "radius": 0.24,
+      "max_hp": 2.0,
+      "color": [0.98, 0.56, 0.16, 1.0],
+      "spawn_weight": 1.0,
+      "movement": {
+        "type": "static"
+      }
+    }
+  ]
+}

@@ -1,0 +1,14 @@
+{
+  "schema_version": 1,
+  "id": "complete_benchmark",
+  "name": "Complete Aim Benchmark",
+  "description": "Full-spectrum benchmark covering precision clicking, wide flicks, aerials, smooth/reactive tracking, and speed switching.",
+  "entries": [
+    { "scenario_id": "sixshot_precision", "play_count": 1 },
+    { "scenario_id": "wide_angle_flicks", "play_count": 1 },
+    { "scenario_id": "popcorn_clicking", "play_count": 1 },
+    { "scenario_id": "air_celestial_tracking", "play_count": 1 },
+    { "scenario_id": "fast_strafes", "play_count": 1 },
+    { "scenario_id": "pokeball_switch", "play_count": 1 }
+  ]
+}

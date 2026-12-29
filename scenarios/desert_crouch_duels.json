@@ -1,0 +1,64 @@
+{
+  "schema_version": 1,
+  "id": "desert_crouch_duels",
+  "name": "Desert Crouch Duels",
+  "description": "Eliminate realistic tactical soldiers A-D strafing and crouch-dipping across the sunlit courtyard.",
+  "author": "aimtrainer",
+  "tags": ["clicking", "tactical", "crouch", "strafe", "bot", "desert"],
+  "mode": "clicking",
+  "duration_seconds": 60.0,
+  "countdown_seconds": 3.0,
+  "arena": {
+    "model_asset": "models/arena_desert_courtyard.glb",
+    "room_half_extents": [12.0, 6.0, 14.0],
+    "player_spawn": [0.0, 1.7, 8.0],
+    "player_initial_yaw_deg": 0.0,
+    "player_initial_pitch_deg": 0.0,
+    "allow_player_movement": false
+  },
+  "weapon": {
+    "automatic": false,
+    "fire_rate_hz": 7.5,
+    "damage_per_hit": 1.0,
+    "continuous_beam": false,
+    "spread_rad": 0.0,
+    "magazine_size": 30,
+    "reload_time_s": 1.4
+  },
+  "spawn": {
+    "pattern": "random_volume",
+    "volume_min": [-5.8, 0.90, -6.5],
+    "volume_max": [5.8, 0.95, -2.2],
+    "min_target_separation": 2.0,
+    "simultaneous_targets": 2,
+    "respawn_delay_s": 0.12
+  },
+  "scoring": {
+    "points_per_hit": 120.0,
+    "points_per_kill": 200.0,
+    "points_per_miss": -15.0,
+    "points_per_second_on_target": 0.0,
+    "multiply_by_accuracy": true
+  },
+  "targets": [
+    {
+      "id": "desert_soldier",
+      "shape": "capsule",
+      "mesh_asset": "models/target_bot.glb",
+      "radius": 0.34,
+      "half_height": 0.56,
+      "max_hp": 2.0,
+      "color": [1.0, 1.0, 1.0, 1.0],
+      "spawn_weight": 1.0,
+      "movement": {
+        "type": "crouch_strafe",
+        "speed_min": 3.4,
+        "speed_max": 5.2,
+        "acceleration": 52.0,
+        "direction_change_min_s": 0.35,
+        "direction_change_max_s": 0.95,
+        "vertical_amplitude": 0.34
+      }
+    }
+  ]
+}

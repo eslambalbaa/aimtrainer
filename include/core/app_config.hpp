@@ -106,7 +106,10 @@ struct VideoConfig {
     std::uint32_t msaa_samples = 4;
     bool show_fps_overlay = true;
     bool show_frametime_graph = false;
-    bool viewmodel_enabled = false;
+    bool viewmodel_enabled = true;
+    std::string viewmodel_weapon = "rifle"; // "rifle", "pistol", "minimal"
+    float viewmodel_fov_deg = 68.0f;
+    std::string selected_arena = "auto"; // "auto", "shooting_range", "desert_courtyard", "sky_colosseum", "warehouse", "cyber_lab", "minimal"
 };
 
 struct AudioConfig {

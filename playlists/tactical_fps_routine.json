@@ -1,0 +1,13 @@
+{
+  "schema_version": 1,
+  "id": "tactical_fps_routine",
+  "name": "Tactical FPS Routine",
+  "description": "Competitive rifle warmup: Microflick, Killhouse Peekers, Desert Crouch Duels, Close Strafes, and Courtyard Patrol.",
+  "entries": [
+    { "scenario_id": "microflick", "play_count": 1 },
+    { "scenario_id": "tactical_peekers", "play_count": 1 },
+    { "scenario_id": "desert_crouch_duels", "play_count": 2 },
+    { "scenario_id": "close_fast_strafes", "play_count": 1 },
+    { "scenario_id": "desert_patrol_switch", "play_count": 1 }
+  ]
+}

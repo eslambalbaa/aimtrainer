@@ -72,6 +72,58 @@ ImU32 mode_accent_u32(ScenarioMode mode, float alpha = 1.0f) noexcept {
     return ImGui::ColorConvertFloat4ToU32(c);
 }
 
+struct NamedOption {
+    const char* id;
+    const char* label;
+};
+
+constexpr std::array<NamedOption, 7> kArenaOptions{{
+    {"auto", "Scenario Default"},
+    {"shooting_range", "Tactical Shooting Range"},
+    {"desert_courtyard", "Desert Courtyard"},
+    {"sky_colosseum", "Sky Colosseum (Open Air)"},
+    {"warehouse", "Industrial Warehouse"},
+    {"cyber_lab", "Cyber Esports Lab"},
+    {"minimal", "Minimal Pro Grid"},
+}};
+
+constexpr std::array<NamedOption, 3> kWeaponOptions{{
+    {"rifle", "HK 416 Tactical Rifle"},
+    {"pistol", "TTI Combat Master Pistol"},
+    {"minimal", "Minimal Trainer"},
+}};
+
+template <std::size_t N>
+int find_option_index(const std::array<NamedOption, N>& opts, std::string_view id) noexcept {
+    for (std::size_t i = 0; i < N; ++i) {
+        if (id == opts[i].id) {
+            return static_cast<int>(i);
+        }
+    }
+    return 0;
+}
+
+template <std::size_t N>
+bool combo_named_option(const char* label, const std::array<NamedOption, N>& opts,
+                        std::string& value) {
+    int idx = find_option_index(opts, value);
+    bool changed = false;
+    if (ImGui::BeginCombo(label, opts[static_cast<std::size_t>(idx)].label)) {
+        for (std::size_t i = 0; i < N; ++i) {
+            const bool sel = (static_cast<int>(i) == idx);
+            if (ImGui::Selectable(opts[i].label, sel)) {
+                value = opts[i].id;
+                changed = true;
+            }
+            if (sel) {
+                ImGui::SetItemDefaultFocus();
+            }
+        }
+        ImGui::EndCombo();
+    }
+    return changed;
+}
+
 void apply_modern_theme(float scale) {
     ImGui::StyleColorsDark();
     ImGuiStyle& style = ImGui::GetStyle();
@@ -303,7 +355,7 @@ public:
 
         color_format_ = static_cast<VkFormat>(ctx.swapchain_vk_format);
         if (color_format_ == VK_FORMAT_UNDEFINED) {
-            color_format_ = VK_FORMAT_B8G8R8A8_SRGB;
+            color_format_ = VK_FORMAT_B8G8R8A8_UNORM;
         }
 
         ImGui_ImplVulkan_InitInfo init_info{};
@@ -610,9 +662,24 @@ private:
             nav_item("Stats & Trends", UiScreen::StatsHistory);
             nav_item("Settings", UiScreen::Settings);
 
+            if (state.live_metrics != nullptr && state.live_metrics->phase == RunPhase::Paused) {
+                ImGui::Dummy(ImVec2(0.0f, 10.0f));
+                const float inset = 12.0f * ui_scale_;
+                ImGui::Indent(inset);
+                ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.06f, 0.72f, 0.56f, 0.34f));
+                ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0.06f, 0.85f, 0.62f, 0.55f));
+                ImGui::PushStyleColor(ImGuiCol_Border, ImVec4(0.06f, 0.85f, 0.62f, 0.85f));
+                if (ImGui::Button("Resume Paused Drill",
+                                  ImVec2(sidebar_w - 2.0f * inset, std::round(38.0f * ui_scale_)))) {
+                    emit_simple(out, UiAction::Type::ResumeRun);
+                }
+                ImGui::PopStyleColor(3);
+                ImGui::Unindent(inset);
+            }
+
             // Pin active sensitivity summary & Quit at bottom of sidebar.
             const float footer_y = std::max(ImGui::GetCursorPosY() + 20.0f,
-                                            ImGui::GetWindowHeight() - 122.0f * ui_scale_);
+                                            ImGui::GetWindowHeight() - 138.0f * ui_scale_);
             ImGui::SetCursorPosY(footer_y);
             ImGui::Separator();
             ImGui::Dummy(ImVec2(0.0f, 6.0f));
@@ -681,16 +748,73 @@ private:
         ImGui::TextUnformatted("Training Dashboard");
         pop_font_safe(font_title_);
         ImGui::TextDisabled(
-            "Uncapped Vulkan 1.3 pipeline with raw unaccelerated mouse input. Pick a drill to "
-            "launch.");
-        ImGui::Dummy(ImVec2(0.0f, 10.0f));
+            "Uncapped Vulkan 1.3 (vkforge) pipeline with raw unaccelerated mouse input. Pick a "
+            "map, weapon, and drill.");
+        ImGui::Dummy(ImVec2(0.0f, 8.0f));
+
+        // Quick Arena & Weapon Loadout bar right on the Dashboard.
+        if (state.config != nullptr) {
+            AppConfig quick_cfg = *state.config;
+            bool quick_changed = false;
+            const float loadout_h = std::round(58.0f * ui_scale_);
+            if (ImGui::BeginChild("##QuickLoadout", ImVec2(0.0f, loadout_h),
+                                  ImGuiChildFlags_Borders, ImGuiWindowFlags_NoScrollbar)) {
+                const float item_h = ImGui::GetFrameHeight();
+                const float top_pad = std::max(0.0f, (loadout_h - item_h) * 0.5f -
+                                                         ImGui::GetStyle().WindowPadding.y);
+                ImGui::SetCursorPosY(ImGui::GetCursorPosY() + top_pad);
+                ImGui::AlignTextToFramePadding();
+                ImGui::TextDisabled("ARENA");
+                ImGui::SameLine();
+                ImGui::SetNextItemWidth(std::round(235.0f * ui_scale_));
+                quick_changed |=
+                    combo_named_option("##DashArena", kArenaOptions, quick_cfg.video.selected_arena);
+                ImGui::SameLine(0.0f, 18.0f * ui_scale_);
+                quick_changed |= ImGui::Checkbox("Show Weapon (V)", &quick_cfg.video.viewmodel_enabled);
+                if (quick_cfg.video.viewmodel_enabled) {
+                    ImGui::SameLine(0.0f, 14.0f * ui_scale_);
+                    ImGui::SetNextItemWidth(std::round(215.0f * ui_scale_));
+                    quick_changed |= combo_named_option("##DashWeapon", kWeaponOptions,
+                                                        quick_cfg.video.viewmodel_weapon);
+                }
+            }
+            ImGui::EndChild();
+            if (quick_changed) {
+                UiAction act;
+                act.type = UiAction::Type::UpdateConfig;
+                act.updated_config = quick_cfg;
+                out.push_back(std::move(act));
+            }
+            ImGui::Dummy(ImVec2(0.0f, 8.0f * ui_scale_));
+        }
+
+        // Featured drills section header with quick link to the full catalog.
+        push_font_safe(font_heading_);
+        ImGui::AlignTextToFramePadding();
+        ImGui::TextUnformatted("Featured Drills");
+        pop_font_safe(font_heading_);
+        ImGui::SameLine();
+        const float browse_btn_w = std::round(190.0f * ui_scale_);
+        ImGui::SetCursorPosX(
+            std::max(ImGui::GetCursorPosX(),
+                     ImGui::GetCursorPosX() + ImGui::GetContentRegionAvail().x - browse_btn_w));
+        char browse_lbl[48]{};
+        std::snprintf(browse_lbl, sizeof(browse_lbl), "Browse All %zu Drills",
+                      state.scenarios.size());
+        if (ImGui::Button(browse_lbl, ImVec2(browse_btn_w, std::round(30.0f * ui_scale_)))) {
+            emit_nav(out, UiScreen::ScenarioBrowser);
+        }
+        ImGui::Dummy(ImVec2(0.0f, 4.0f * ui_scale_));
 
         const float avail_w = ImGui::GetContentRegionAvail().x;
-        const int cols = avail_w >= 860.0f ? 3 : 2;
-        const float gap = 14.0f;
+        const int cols = avail_w >= (860.0f * ui_scale_) ? 3 : 2;
+        const float gap = std::round(14.0f * ui_scale_);
         const float card_w =
             (avail_w - gap * static_cast<float>(cols - 1)) / static_cast<float>(cols);
-        const float card_h = 188.0f;
+        const float card_h = std::round(226.0f * ui_scale_);
+        const float btn_h = std::round(34.0f * ui_scale_);
+        const float stats_h = std::round(22.0f * ui_scale_);
+        const float footer_reserve = btn_h + stats_h + std::round(26.0f * ui_scale_);
 
         std::size_t idx = 0;
         for (const ScenarioDefinition& s : state.scenarios) {
@@ -699,29 +823,45 @@ private:
             }
             ImGui::PushID(s.id.c_str());
             const ImVec2 card_pos = ImGui::GetCursorScreenPos();
-            if (ImGui::BeginChild("##Card", ImVec2(card_w, card_h), ImGuiChildFlags_Borders)) {
+            if (ImGui::BeginChild("##Card", ImVec2(card_w, card_h), ImGuiChildFlags_Borders,
+                                  ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse)) {
                 // Mode-colored top accent stripe.
                 ImGui::GetWindowDrawList()->AddRectFilled(
                     ImVec2(card_pos.x + 1.0f, card_pos.y + 1.0f),
-                    ImVec2(card_pos.x + card_w - 1.0f, card_pos.y + 4.5f),
+                    ImVec2(card_pos.x + card_w - 1.0f, card_pos.y + std::round(4.5f * ui_scale_)),
                     mode_accent_u32(s.mode, 0.92f), 4.0f);
 
-                ImGui::Dummy(ImVec2(0.0f, 4.0f));
+                ImGui::Dummy(ImVec2(0.0f, 4.0f * ui_scale_));
                 render_mode_badge(s.mode);
                 push_font_safe(font_mono_);
                 ImGui::TextDisabled("%.0fs", static_cast<double>(s.duration_seconds));
                 pop_font_safe(font_mono_);
-                ImGui::Dummy(ImVec2(0.0f, 4.0f));
+                ImGui::Dummy(ImVec2(0.0f, 4.0f * ui_scale_));
 
                 push_font_safe(font_heading_);
                 ImGui::TextUnformatted(s.name.c_str());
                 pop_font_safe(font_heading_);
 
-                ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(0.66f, 0.72f, 0.80f, 1.0f));
-                ImGui::TextWrapped("%s", s.description.c_str());
+                // Clip description cleanly inside its own region so long wrapped copy can never
+                // overlap the personal-best telemetry line or Launch button.
+                const float desc_h =
+                    std::max(ImGui::GetTextLineHeight() * 2.0f,
+                             ImGui::GetContentRegionAvail().y - footer_reserve);
+                ImGui::PushStyleColor(ImGuiCol_ChildBg, ImVec4(0.0f, 0.0f, 0.0f, 0.0f));
+                ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0.0f, 0.0f));
+                if (ImGui::BeginChild("##Desc", ImVec2(0.0f, desc_h), 0,
+                                      ImGuiWindowFlags_NoScrollbar |
+                                          ImGuiWindowFlags_NoScrollWithMouse |
+                                          ImGuiWindowFlags_NoInputs)) {
+                    ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(0.68f, 0.74f, 0.83f, 1.0f));
+                    ImGui::TextWrapped("%s", s.description.c_str());
+                    ImGui::PopStyleColor();
+                }
+                ImGui::EndChild();
+                ImGui::PopStyleVar();
                 ImGui::PopStyleColor();
 
-                ImGui::SetCursorPosY(card_h - 68.0f);
+                ImGui::SetCursorPosY(card_h - footer_reserve + std::round(6.0f * ui_scale_));
                 if (state.stats_store != nullptr) {
                     const auto agg = state.stats_store->aggregate_for_scenario(s.id);
                     push_font_safe(font_mono_);
@@ -734,12 +874,12 @@ private:
                     pop_font_safe(font_mono_);
                 }
 
-                ImGui::SetCursorPosY(card_h - 42.0f);
+                ImGui::SetCursorPosY(card_h - btn_h - std::round(12.0f * ui_scale_));
                 const ImVec4 acc = mode_accent_color(s.mode);
                 ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(acc.x, acc.y, acc.z, 0.22f));
                 ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(acc.x, acc.y, acc.z, 0.42f));
                 ImGui::PushStyleColor(ImGuiCol_Border, ImVec4(acc.x, acc.y, acc.z, 0.55f));
-                if (ImGui::Button("Launch Drill", ImVec2(-1.0f, 32.0f))) {
+                if (ImGui::Button("Launch Drill", ImVec2(-1.0f, btn_h))) {
                     emit_simple(out, UiAction::Type::SelectScenario, s.id);
                 }
                 ImGui::PopStyleColor(3);
@@ -747,34 +887,52 @@ private:
             ImGui::EndChild();
             ImGui::PopID();
             ++idx;
-            if (idx >= 6) {
+            if (idx >= 9) {
                 break;
             }
         }
 
-        ImGui::Dummy(ImVec2(0.0f, 16.0f));
+        ImGui::Dummy(ImVec2(0.0f, 18.0f * ui_scale_));
         push_font_safe(font_heading_);
         ImGui::TextUnformatted("Starter Playlists");
         pop_font_safe(font_heading_);
         ImGui::Spacing();
 
+        const float pl_row_h = std::round(76.0f * ui_scale_);
+        const float pl_btn_w = std::round(160.0f * ui_scale_);
+        const float pl_btn_h = std::round(36.0f * ui_scale_);
         for (const PlaylistDefinition& pl : state.playlists) {
             ImGui::PushID(pl.id.c_str());
-            if (ImGui::BeginChild("##PlRow", ImVec2(0.0f, 68.0f), ImGuiChildFlags_Borders)) {
-                ImGui::SetCursorPosY(14.0f);
+            if (ImGui::BeginChild("##PlRow", ImVec2(0.0f, pl_row_h), ImGuiChildFlags_Borders,
+                                  ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse)) {
+                const float text_w =
+                    std::max(120.0f, ImGui::GetContentRegionAvail().x - pl_btn_w - 18.0f * ui_scale_);
+                ImGui::BeginGroup();
+                push_font_safe(font_heading_);
                 ImGui::TextUnformatted(pl.name.c_str());
-                ImGui::SameLine(260.0f);
+                pop_font_safe(font_heading_);
+                ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + text_w);
                 ImGui::TextDisabled("%zu drill(s)  |  %s", pl.entries.size(),
                                     pl.description.c_str());
-                ImGui::SameLine(ImGui::GetWindowWidth() - 175.0f);
-                ImGui::SetCursorPosY(16.0f);
-                if (ImGui::Button("Start Playlist", ImVec2(155.0f, 34.0f))) {
+                ImGui::PopTextWrapPos();
+                ImGui::EndGroup();
+
+                ImGui::SameLine();
+                ImGui::SetCursorPosX(
+                    std::max(ImGui::GetCursorPosX(),
+                             ImGui::GetCursorPosX() + ImGui::GetContentRegionAvail().x - pl_btn_w));
+                ImGui::SetCursorPosY((pl_row_h - pl_btn_h) * 0.5f);
+                ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.13f, 0.83f, 0.93f, 0.22f));
+                ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0.13f, 0.83f, 0.93f, 0.40f));
+                if (ImGui::Button("Start Playlist", ImVec2(pl_btn_w, pl_btn_h))) {
                     emit_simple(out, UiAction::Type::StartPlaylist, pl.id);
                 }
+                ImGui::PopStyleColor(2);
             }
             ImGui::EndChild();
             ImGui::PopID();
         }
+        ImGui::Dummy(ImVec2(0.0f, 16.0f * ui_scale_));
 
         end_app_shell();
     }
@@ -948,21 +1106,26 @@ private:
                 ImGui::Spacing();
                 for (const PlaylistDefinition& pl : state.playlists) {
                     ImGui::PushID(pl.id.c_str());
-                    if (ImGui::BeginChild("##PlCard", ImVec2(0.0f, 152.0f),
-                                          ImGuiChildFlags_Borders)) {
+                    if (ImGui::BeginChild("##PlCard", ImVec2(0.0f, 0.0f),
+                                          ImGuiChildFlags_Borders | ImGuiChildFlags_AutoResizeY)) {
                         push_font_safe(font_heading_);
                         ImGui::TextUnformatted(pl.name.c_str());
                         pop_font_safe(font_heading_);
-                        ImGui::TextDisabled("%s", pl.description.c_str());
+                        ImGui::TextWrapped("%s", pl.description.c_str());
+                        ImGui::Spacing();
                         for (const PlaylistEntry& entry : pl.entries) {
                             ImGui::BulletText("%s (x%u)", entry.scenario_id.c_str(),
                                               entry.play_count);
                         }
-                        if (ImGui::Button("Start Playlist", ImVec2(170.0f, 34.0f))) {
+                        ImGui::Spacing();
+                        if (ImGui::Button("Start Playlist",
+                                          ImVec2(std::round(176.0f * ui_scale_),
+                                                 std::round(36.0f * ui_scale_)))) {
                             emit_simple(out, UiAction::Type::StartPlaylist, pl.id);
                         }
                     }
                     ImGui::EndChild();
+                    ImGui::Spacing();
                     ImGui::PopID();
                 }
                 ImGui::EndTabItem();
@@ -1137,6 +1300,21 @@ private:
             ImGui::End();
             ImGui::PopStyleVar();
         }
+
+        // Subtle bottom-left control hints while in active HUD.
+        if (state.screen == UiScreen::InGameHud) {
+            ImGui::SetNextWindowPos(ImVec2(vp->Pos.x + 18.0f, vp->Pos.y + vp->Size.y - 18.0f),
+                                    ImGuiCond_Always, ImVec2(0.0f, 1.0f));
+            ImGui::SetNextWindowBgAlpha(0.45f);
+            ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(12.0f, 6.0f));
+            if (ImGui::Begin("##HudHints", nullptr, kHudFlags)) {
+                push_font_safe(font_mono_);
+                ImGui::TextDisabled("ESC Pause  |  R Restart  |  V Weapon");
+                pop_font_safe(font_mono_);
+            }
+            ImGui::End();
+            ImGui::PopStyleVar();
+        }
     }
 
     void render_pause_overlay(const UiFrameState& state, std::vector<UiAction>& out) {
@@ -1146,9 +1324,11 @@ private:
             IM_COL32(6, 9, 15, 175));
 
         ImGui::SetNextWindowPos(vp->GetCenter(), ImGuiCond_Always, ImVec2(0.5f, 0.5f));
-        ImGui::SetNextWindowSize(ImVec2(360.0f, 290.0f));
+        ImGui::SetNextWindowSizeConstraints(ImVec2(std::round(390.0f * ui_scale_), 0.0f),
+                                            ImVec2(std::round(440.0f * ui_scale_),
+                                                   vp->Size.y * 0.85f));
         if (!ImGui::Begin("Paused", nullptr,
-                          ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoCollapse |
+                          ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoCollapse |
                               ImGuiWindowFlags_NoSavedSettings)) {
             ImGui::End();
             return;
@@ -1159,18 +1339,49 @@ private:
             pop_font_safe(font_heading_);
             ImGui::Spacing();
         }
-        ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.13f, 0.83f, 0.93f, 0.25f));
-        if (ImGui::Button("Resume  (Esc)", ImVec2(-1.0f, 40.0f))) {
+        const float btn_h = std::round(40.0f * ui_scale_);
+        ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.13f, 0.83f, 0.93f, 0.30f));
+        ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0.13f, 0.83f, 0.93f, 0.50f));
+        if (ImGui::Button("Resume  (Esc)", ImVec2(-1.0f, btn_h))) {
             emit_simple(out, UiAction::Type::ResumeRun);
         }
-        ImGui::PopStyleColor();
-        if (ImGui::Button("Restart Drill  (R)", ImVec2(-1.0f, 40.0f))) {
+        ImGui::PopStyleColor(2);
+        if (ImGui::Button("Restart Drill  (R)", ImVec2(-1.0f, btn_h))) {
             emit_simple(out, UiAction::Type::RestartRun);
         }
-        if (ImGui::Button("Settings", ImVec2(-1.0f, 40.0f))) {
+
+        if (state.config != nullptr) {
+            AppConfig pause_cfg = *state.config;
+            bool pause_changed = false;
+            ImGui::Spacing();
+            ImGui::Separator();
+            ImGui::Spacing();
+            pause_changed |=
+                ImGui::Checkbox("Show Weapon Viewmodel (V)", &pause_cfg.video.viewmodel_enabled);
+            if (pause_cfg.video.viewmodel_enabled) {
+                ImGui::SetNextItemWidth(-1.0f);
+                pause_changed |= combo_named_option("##PauseWeapon", kWeaponOptions,
+                                                    pause_cfg.video.viewmodel_weapon);
+            }
+            ImGui::TextDisabled("Arena Map");
+            ImGui::SetNextItemWidth(-1.0f);
+            pause_changed |=
+                combo_named_option("##PauseArena", kArenaOptions, pause_cfg.video.selected_arena);
+            if (pause_changed) {
+                UiAction act;
+                act.type = UiAction::Type::UpdateConfig;
+                act.updated_config = pause_cfg;
+                out.push_back(std::move(act));
+            }
+            ImGui::Spacing();
+            ImGui::Separator();
+            ImGui::Spacing();
+        }
+
+        if (ImGui::Button("Settings", ImVec2(-1.0f, btn_h))) {
             emit_nav(out, UiScreen::Settings);
         }
-        if (ImGui::Button("Exit to Browser", ImVec2(-1.0f, 40.0f))) {
+        if (ImGui::Button("Exit to Browser", ImVec2(-1.0f, btn_h))) {
             emit_simple(out, UiAction::Type::AbortToMenu);
         }
         ImGui::End();
@@ -1266,10 +1477,10 @@ private:
     }
 
     void render_settings(const UiFrameState& state, std::vector<UiAction>& out) {
-        if (!draft_config_.has_value() && state.config != nullptr) {
+        // Keep draft synchronized with live config so hotkey/pause changes stay consistent.
+        if (state.config != nullptr) {
             draft_config_ = *state.config;
-        }
-        if (!draft_config_.has_value()) {
+        } else if (!draft_config_.has_value()) {
             draft_config_ = AppConfig{};
         }
         AppConfig& cfg = *draft_config_;
@@ -1390,7 +1601,21 @@ private:
                                            &cfg.video.borderless_fullscreen);
                 changed |= ImGui::Checkbox("Show FPS Overlay", &cfg.video.show_fps_overlay);
                 changed |= ImGui::Checkbox("Show Frametime Graph", &cfg.video.show_frametime_graph);
-                changed |= ImGui::Checkbox("Enable Viewmodel", &cfg.video.viewmodel_enabled);
+
+                ImGui::Spacing();
+                ImGui::Separator();
+                ImGui::Spacing();
+                ImGui::TextDisabled("Arena & Weapon Viewmodel");
+                ImGui::SetNextItemWidth(280.0f);
+                changed |= combo_named_option("Arena Map", kArenaOptions, cfg.video.selected_arena);
+                changed |=
+                    ImGui::Checkbox("Show Weapon Viewmodel (V)", &cfg.video.viewmodel_enabled);
+                ImGui::SetNextItemWidth(280.0f);
+                changed |=
+                    combo_named_option("Weapon Model", kWeaponOptions, cfg.video.viewmodel_weapon);
+                ImGui::SetNextItemWidth(320.0f);
+                changed |= ImGui::SliderFloat("Viewmodel FOV", &cfg.video.viewmodel_fov_deg, 45.0f,
+                                              90.0f, "%.0f deg");
                 ImGui::EndTabItem();
             }
 

@@ -1,0 +1,63 @@
+{
+  "schema_version": 1,
+  "id": "headshot_micro_bots",
+  "name": "Headshot Micro Bots",
+  "description": "Long-range one-tap discipline against realistic tactical operators peeking across the sunlit courtyard.",
+  "author": "aimtrainer",
+  "tags": ["clicking", "tactical", "bot", "precision", "headshot"],
+  "mode": "clicking",
+  "duration_seconds": 60.0,
+  "countdown_seconds": 3.0,
+  "arena": {
+    "model_asset": "models/arena_desert_courtyard.glb",
+    "room_half_extents": [14.0, 7.0, 16.0],
+    "player_spawn": [0.0, 1.7, 8.0],
+    "player_initial_yaw_deg": 0.0,
+    "player_initial_pitch_deg": 0.0,
+    "allow_player_movement": false
+  },
+  "weapon": {
+    "automatic": false,
+    "fire_rate_hz": 6.5,
+    "damage_per_hit": 1.0,
+    "continuous_beam": false,
+    "spread_rad": 0.0,
+    "magazine_size": 0,
+    "reload_time_s": 0.0
+  },
+  "spawn": {
+    "pattern": "random_volume",
+    "volume_min": [-6.8, 0.92, -9.2],
+    "volume_max": [6.8, 1.02, -7.2],
+    "min_target_separation": 2.4,
+    "simultaneous_targets": 3,
+    "respawn_delay_s": 0.14
+  },
+  "scoring": {
+    "points_per_hit": 125.0,
+    "points_per_kill": 0.0,
+    "points_per_miss": -10.0,
+    "points_per_second_on_target": 0.0,
+    "multiply_by_accuracy": true
+  },
+  "targets": [
+    {
+      "id": "micro_soldier",
+      "shape": "capsule",
+      "mesh_asset": "models/target_bot.glb",
+      "radius": 0.28,
+      "half_height": 0.52,
+      "max_hp": 1.0,
+      "color": [1.0, 1.0, 1.0, 1.0],
+      "spawn_weight": 1.0,
+      "movement": {
+        "type": "jiggle_peek",
+        "speed_min": 2.0,
+        "speed_max": 3.5,
+        "acceleration": 42.0,
+        "direction_change_min_s": 0.45,
+        "direction_change_max_s": 1.15
+      }
+    }
+  ]
+}

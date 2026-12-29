@@ -45,6 +45,13 @@ target_link_libraries(aimtrainer
 
 aimtrainer_apply_strict_warnings(aimtrainer)
 
+# Build as a native Windows GUI subsystem binary so launching aimtrainer.exe from Explorer
+# never opens a PowerShell or console window.
+if(WIN32)
+    set_target_properties(aimtrainer PROPERTIES WIN32_EXECUTABLE TRUE)
+    target_link_libraries(aimtrainer PRIVATE shell32 user32)
+endif()
+
 # Link C/C++/winpthread runtimes statically on MinGW so standalone installed bundles run
 # directly from Windows Explorer without requiring MSYS2 DLLs on PATH.
 if(MINGW)

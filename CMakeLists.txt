@@ -37,6 +37,15 @@ target_compile_features(aimtrainer_core INTERFACE cxx_std_20)
 # Local-only dependency management (FetchContent + optional vendored overrides in third_party/).
 add_subdirectory(third_party)
 
+# Pre-wire Vulkan dependencies before vkforge so both aimtrainer and vkforge share one fetch.
+aimtrainer_require_vulkan()
+if(AIMTRAINER_FETCH_GLSLANG)
+    aimtrainer_require_glslang()
+endif()
+set(VKFORGE_FETCH_GLSLANG ${AIMTRAINER_FETCH_GLSLANG} CACHE BOOL "" FORCE)
+set(VKFORGE_SHADER_OUTPUT_DIR "${CMAKE_BINARY_DIR}/shaders" CACHE PATH "" FORCE)
+add_subdirectory(libs/vkforge)
+
 # Subsystem modules.
 set(_aimtrainer_modules
     platform

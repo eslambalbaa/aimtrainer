@@ -4,6 +4,7 @@
 #include "gpu_types.hpp"
 
 #include <doctest/doctest.h>
+#include <vkforge/vkforge.hpp>
 
 #include <array>
 #include <filesystem>
@@ -77,4 +78,17 @@ TEST_CASE("Compiled Vulkan 1.3 SPIR-V shader loading and magic verification") {
     REQUIRE(renderer != nullptr);
     CHECK(renderer->swapchain_generation() == 0u);
     renderer->shutdown();
+}
+
+TEST_CASE("Standalone vkforge renderer contract without platform/game coupling") {
+    auto standalone = vkforge::create_renderer();
+    REQUIRE(standalone != nullptr);
+    CHECK(standalone->swapchain_generation() == 0u);
+
+    // Rejects incomplete surface provider cleanly without crashing.
+    vkforge::SurfaceProvider empty_provider{};
+    const vkforge::Status st = standalone->initialize(empty_provider, vkforge::RendererConfig{});
+    CHECK(!st.ok());
+    CHECK(st.code() == vkforge::ErrorCode::InvalidArgument);
+    standalone->shutdown();
 }

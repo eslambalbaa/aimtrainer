@@ -1,0 +1,56 @@
+{
+  "schema_version": 1,
+  "id": "wide_angle_flicks",
+  "name": "Wide-Angle Range Flicks",
+  "description": "Large horizontal arc flicks across the tactical shooting range with instant respawn.",
+  "author": "aimtrainer",
+  "tags": ["clicking", "flick", "wide", "arc", "range"],
+  "mode": "clicking",
+  "duration_seconds": 60.0,
+  "countdown_seconds": 3.0,
+  "arena": {
+    "model_asset": "models/arena_shooting_range.glb",
+    "room_half_extents": [12.0, 6.0, 14.0],
+    "player_spawn": [0.0, 1.7, 7.5],
+    "player_initial_yaw_deg": 0.0,
+    "player_initial_pitch_deg": 0.0,
+    "allow_player_movement": false
+  },
+  "weapon": {
+    "automatic": false,
+    "fire_rate_hz": 10.0,
+    "damage_per_hit": 1.0,
+    "continuous_beam": false,
+    "spread_rad": 0.0,
+    "magazine_size": 0,
+    "reload_time_s": 0.0
+  },
+  "spawn": {
+    "pattern": "arc",
+    "volume_min": [-6.8, 1.2, -3.5],
+    "volume_max": [6.8, 3.6, -2.5],
+    "min_target_separation": 2.4,
+    "simultaneous_targets": 2,
+    "respawn_delay_s": 0.05
+  },
+  "scoring": {
+    "points_per_hit": 130.0,
+    "points_per_kill": 0.0,
+    "points_per_miss": -15.0,
+    "points_per_second_on_target": 0.0,
+    "multiply_by_accuracy": true
+  },
+  "targets": [
+    {
+      "id": "range_orb",
+      "shape": "sphere",
+      "radius": 0.30,
+      "max_hp": 1.0,
+      "color": [1.0, 0.42, 0.18, 1.0],
+      "spawn_weight": 1.0,
+      "movement": {
+        "type": "static"
+      }
+    }
+  ]
+}

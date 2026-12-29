@@ -42,6 +42,7 @@ struct EnvironmentLighting {
     math::vec3 ground_ambient{0.08f, 0.09f, 0.11f};
     math::vec4 clear_color{0.06f, 0.07f, 0.09f, 1.0f};
     float exposure = 1.0f;
+    float fog_strength = 0.26f;
     std::vector<PointLight> point_lights;
 };
 
@@ -52,6 +53,7 @@ struct RenderInstance {
     math::vec4 tint_color{1.0f, 1.0f, 1.0f, 1.0f};
     float hit_flash = 0.0f;
     float health_fraction = 1.0f;
+    float rim_strength = 0.0f;
 };
 
 struct SceneFrame {
@@ -60,6 +62,7 @@ struct SceneFrame {
     std::vector<RenderInstance> opaque_instances;
     std::vector<RenderInstance> target_instances;
     std::vector<RenderInstance> viewmodel_instances;
+    float viewmodel_fov_deg = 68.0f;
     bool enable_taa_jitter = false;
 };
 
@@ -124,6 +127,7 @@ public:
     virtual void set_ui_record_callback(UiRecordCallback callback) = 0;
 
     virtual Status render_frame(const SceneFrame& frame) = 0;
+    virtual void request_frame_capture(const std::filesystem::path& bmp_path) { (void)bmp_path; }
     [[nodiscard]] virtual RendererStats stats() const = 0;
 };
 
