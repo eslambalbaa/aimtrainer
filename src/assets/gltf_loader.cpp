@@ -712,6 +712,7 @@ Result<ModelAsset> load_gltf_model(const std::filesystem::path& path) {
                 tex_importer.import(src.normalTexture.index, false, asset.textures);
             mat.metallic_roughness_texture_index =
                 tex_importer.import(pbr.metallicRoughnessTexture.index, false, asset.textures);
+            mat.double_sided = src.doubleSided;
             asset.materials.push_back(std::move(mat));
         }
         if (asset.materials.empty()) {

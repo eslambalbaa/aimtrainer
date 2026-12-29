@@ -79,6 +79,7 @@
           "shape": { "type": "string", "enum": ["sphere", "capsule", "mesh"], "default": "sphere" },
           "radius": { "type": "number", "exclusiveMinimum": 0, "default": 0.35 },
           "half_height": { "type": "number", "minimum": 0, "default": 0.45 },
+          "headshot_only": { "type": "boolean", "default": false },
           "mesh_asset": { "type": "string" },
           "max_hp": { "type": "number", "exclusiveMinimum": 0, "default": 1.0 },
           "hp_regen_per_sec": { "type": "number", "minimum": 0, "default": 0.0 },

@@ -4,10 +4,10 @@
 #include "gpu_types.hpp"
 
 #include <doctest/doctest.h>
-#include <vkforge/vkforge.hpp>
 
 #include <array>
 #include <filesystem>
+#include <vkforge/vkforge.hpp>
 
 using namespace aim;
 using namespace aim::renderer;

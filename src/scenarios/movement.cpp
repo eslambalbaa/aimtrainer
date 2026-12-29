@@ -190,7 +190,10 @@ public:
 
         const math::AABB& box = bounds.world_bounds;
         const float room_height = box.valid() ? std::max(box.max.y - box.min.y, 0.5f) : 3.0f;
-        const float apex = std::max(0.3f, room_height * rng_.uniform(0.25f, 0.55f));
+        const float apex = params.amplitude > math::kEpsilon
+                               ? std::clamp(params.amplitude * rng_.uniform(0.75f, 1.0f), 0.3f,
+                                            std::max(0.3f, room_height * 0.85f))
+                               : std::max(0.3f, room_height * rng_.uniform(0.25f, 0.55f));
         const float launch_gravity = std::max(params.gravity, 0.1f);
         state.velocity.y = std::sqrt(2.0f * launch_gravity * apex);
 
@@ -264,21 +267,35 @@ public:
                std::uint64_t rng_seed) override {
         rng_.seed(rng_seed);
         phase_ = rng_.uniform(0.0f, math::kTwoPi);
-        base_y_ = state.position.y;
-        center_x_ = bounds.player_position.x;
-        center_z_ = bounds.player_position.z;
-        radius_ = std::max(0.0f, params.orbit_radius > math::kEpsilon ? params.orbit_radius
-                                                                      : params.amplitude);
+        const math::AABB& box = bounds.world_bounds;
+        const float requested_radius = std::max(
+            0.0f, params.orbit_radius > math::kEpsilon ? params.orbit_radius : params.amplitude);
+        if (box.valid()) {
+            const math::vec3 center = box.center();
+            const math::vec3 ext = box.extents();
+            center_x_ = center.x;
+            center_z_ = center.z;
+            base_y_ = center.y;
+            radius_x_ = std::min(requested_radius, ext.x);
+            radius_z_ = std::min(requested_radius, ext.z);
+            vertical_amplitude_ = std::min(std::max(0.0f, params.vertical_amplitude), ext.y);
+        } else {
+            center_x_ = bounds.player_position.x;
+            center_z_ = bounds.player_position.z;
+            base_y_ = state.position.y;
+            radius_x_ = requested_radius;
+            radius_z_ = requested_radius;
+            vertical_amplitude_ = std::max(0.0f, params.vertical_amplitude);
+        }
         frequency_ = std::max(0.0f, params.frequency_hz);
-        vertical_amplitude_ = std::max(0.0f, params.vertical_amplitude);
 
         state.age_seconds = 0.0f;
-        state.position = sample_position(0.0f, bounds.world_bounds);
+        state.position = sample_position(0.0f, box);
         const float omega = math::kTwoPi * frequency_;
         state.velocity = {
-            -radius_ * omega * std::sin(phase_),
+            -radius_x_ * omega * std::sin(phase_),
             vertical_amplitude_ * 2.0f * omega * std::cos(2.0f * phase_),
-            radius_ * omega * std::cos(phase_),
+            radius_z_ * omega * std::cos(phase_),
         };
     }
 
@@ -300,9 +317,9 @@ private:
     math::vec3 sample_position(float time_s, const math::AABB& bounds) const {
         const float angle = phase_ + math::kTwoPi * frequency_ * time_s;
         math::vec3 position{
-            center_x_ + radius_ * std::cos(angle),
+            center_x_ + radius_x_ * std::cos(angle),
             base_y_ + vertical_amplitude_ * std::sin(2.0f * angle),
-            center_z_ + radius_ * std::sin(angle),
+            center_z_ + radius_z_ * std::sin(angle),
         };
         clamp_position(position, bounds);
         return position;
@@ -313,7 +330,8 @@ private:
     float base_y_ = 0.0f;
     float center_x_ = 0.0f;
     float center_z_ = 0.0f;
-    float radius_ = 0.0f;
+    float radius_x_ = 0.0f;
+    float radius_z_ = 0.0f;
     float frequency_ = 0.0f;
     float vertical_amplitude_ = 0.0f;
 };
@@ -326,14 +344,24 @@ public:
     void reset(TargetKinematics& state, const MovementParams& params, const MovementBounds& bounds,
                std::uint64_t rng_seed) override {
         rng_.seed(rng_seed);
-        base_y_ = state.position.y;
+        const float crouch_depth =
+            params.vertical_amplitude > math::kEpsilon ? params.vertical_amplitude : 0.34f;
+        const math::AABB& box = bounds.world_bounds;
+        if (box.valid()) {
+            const float headroom = std::min(crouch_depth, std::max(0.0f, box.max.y - box.min.y));
+            base_y_ =
+                math::clamp(std::max(state.position.y, box.min.y + headroom), box.min.y, box.max.y);
+            state.position.y = base_y_;
+        } else {
+            base_y_ = state.position.y;
+        }
         crouch_offset_ = 0.0f;
         crouching_ = false;
         crouch_timer_ = rng_.uniform(0.6f, 1.8f);
         pick_next_strafe(params);
         state.age_seconds = 0.0f;
         state.velocity = {direction_ * speed_, 0.0f, 0.0f};
-        clamp_position(state.position, bounds.world_bounds);
+        clamp_position(state.position, box);
     }
 
     void update(TargetKinematics& state, float dt_seconds, const MovementParams& params,
@@ -354,12 +382,12 @@ public:
             crouch_timer_ = crouching_ ? rng_.uniform(0.28f, 0.65f) : rng_.uniform(0.65f, 1.75f);
         }
 
-        const float crouch_depth = params.vertical_amplitude > math::kEpsilon
-                                       ? params.vertical_amplitude
-                                       : 0.34f;
+        const float crouch_depth =
+            params.vertical_amplitude > math::kEpsilon ? params.vertical_amplitude : 0.34f;
         const float target_crouch = crouching_ ? -crouch_depth : 0.0f;
-        const float crouch_rate = 10.0f;
-        crouch_offset_ += (target_crouch - crouch_offset_) * std::min(1.0f, dt_seconds * crouch_rate);
+        constexpr float kCrouchRate = 10.0f;
+        const float blend = 1.0f - std::exp(-kCrouchRate * dt_seconds);
+        crouch_offset_ += (target_crouch - crouch_offset_) * blend;
 
         const float eff_speed = crouching_ ? (speed_ * 0.52f) : speed_;
         const math::vec3 target_vel{direction_ * eff_speed, 0.0f, 0.0f};
@@ -424,14 +452,14 @@ public:
     void reset(TargetKinematics& state, const MovementParams& params, const MovementBounds& bounds,
                std::uint64_t rng_seed) override {
         rng_.seed(rng_seed);
+        clamp_position(state.position, bounds.world_bounds);
         anchor_x_ = state.position.x;
-        peek_dir_ = rng_.coin_flip() ? 1.0f : -1.0f;
         peek_dist_ = params.amplitude > math::kEpsilon ? params.amplitude : 1.6f;
+        peek_dir_ = pick_valid_peek_dir(bounds.world_bounds);
         exposed_ = false;
         hold_timer_ = rng_.uniform(0.15f, 0.45f);
         state.age_seconds = 0.0f;
         state.velocity = {};
-        clamp_position(state.position, bounds.world_bounds);
     }
 
     void update(TargetKinematics& state, float dt_seconds, const MovementParams& params,
@@ -441,17 +469,37 @@ public:
         }
         state.age_seconds += dt_seconds;
 
-        float speed_lo = 0.0f, speed_hi = 0.0f;
+        float speed_lo = 0.0f;
+        float speed_hi = 0.0f;
         effective_speed_range(params, speed_lo, speed_hi);
         const float move_speed = std::max(3.0f, 0.5f * (speed_lo + speed_hi));
 
-        const float target_x = exposed_ ? (anchor_x_ + peek_dir_ * peek_dist_) : anchor_x_;
+        const math::AABB& box = bounds.world_bounds;
+        float target_x = exposed_ ? (anchor_x_ + peek_dir_ * peek_dist_) : anchor_x_;
+        if (box.valid()) {
+            target_x = math::clamp(target_x, box.min.x, box.max.x);
+        }
         const float dx = target_x - state.position.x;
         if (std::fabs(dx) > 0.04f) {
-            const float step = std::min(std::fabs(dx), move_speed * dt_seconds);
             const float dir = dx >= 0.0f ? 1.0f : -1.0f;
-            state.position.x += dir * step;
-            state.velocity = {dir * move_speed, 0.0f, 0.0f};
+            const float target_vx = dir * move_speed;
+            const float accel = std::max(0.0f, params.acceleration);
+            if (accel <= math::kEpsilon) {
+                state.velocity.x = target_vx;
+            } else {
+                const float dv = target_vx - state.velocity.x;
+                const float max_dv = accel * dt_seconds;
+                state.velocity.x += math::clamp(dv, -max_dv, max_dv);
+            }
+            const float step = state.velocity.x * dt_seconds;
+            if ((dx > 0.0f && step >= dx) || (dx < 0.0f && step <= dx)) {
+                state.position.x = target_x;
+                state.velocity = {};
+            } else {
+                state.position.x += step;
+                state.velocity.y = 0.0f;
+                state.velocity.z = 0.0f;
+            }
         } else {
             state.position.x = target_x;
             state.velocity = {};
@@ -459,18 +507,34 @@ public:
             if (hold_timer_ <= 0.0f) {
                 exposed_ = !exposed_;
                 if (!exposed_) {
-                    peek_dir_ = rng_.coin_flip() ? 1.0f : -1.0f;
+                    peek_dir_ = pick_valid_peek_dir(box);
                 }
-                float t_lo = 0.0f, t_hi = 0.0f;
+                float t_lo = 0.0f;
+                float t_hi = 0.0f;
                 effective_switch_range(params.direction_change_min_s, params.direction_change_max_s,
                                        t_lo, t_hi);
                 hold_timer_ = rng_.uniform(t_lo, t_hi);
             }
         }
-        clamp_position(state.position, bounds.world_bounds);
+        clamp_position(state.position, box);
     }
 
 private:
+    float pick_valid_peek_dir(const math::AABB& box) {
+        if (!box.valid()) {
+            return rng_.coin_flip() ? 1.0f : -1.0f;
+        }
+        const float room_pos = box.max.x - anchor_x_;
+        const float room_neg = anchor_x_ - box.min.x;
+        if (room_pos < 0.25f && room_neg >= 0.25f) {
+            return -1.0f;
+        }
+        if (room_neg < 0.25f && room_pos >= 0.25f) {
+            return 1.0f;
+        }
+        return rng_.coin_flip() ? 1.0f : -1.0f;
+    }
+
     Rng rng_;
     float anchor_x_ = 0.0f;
     float peek_dir_ = 1.0f;
@@ -541,11 +605,16 @@ private:
         state.velocity.z = std::sin(angle) * horiz * 0.35f;
 
         const float height = box.valid() ? std::max(box.max.y - box.min.y, 1.5f) : 3.5f;
-        const float apex = height * rng_.uniform(0.55f, 0.92f);
+        const float apex =
+            params.amplitude > math::kEpsilon
+                ? std::clamp(params.amplitude * rng_.uniform(0.72f, 1.0f), 0.5f, height * 0.92f)
+                : height * rng_.uniform(0.55f, 0.92f);
         const float gravity = std::max(params.gravity, 2.0f);
         state.velocity.y = std::sqrt(2.0f * gravity * apex);
         if (box.valid()) {
-            state.position.y = box.min.y + 0.05f;
+            const float lift = std::min(0.05f, std::max(0.0f, (box.max.y - box.min.y) * 0.25f));
+            state.position.y = box.min.y + lift;
+            clamp_position(state.position, box);
         }
     }
 
@@ -563,12 +632,14 @@ public:
         phase_x_ = rng_.uniform(0.0f, math::kTwoPi);
         phase_y_ = rng_.uniform(0.0f, math::kTwoPi);
         center_ = bounds.world_bounds.valid() ? bounds.world_bounds.center() : state.position;
-        amp_x_ = params.amplitude > math::kEpsilon
-                     ? params.amplitude
-                     : (bounds.world_bounds.valid() ? bounds.world_bounds.extents().x * 0.85f : 3.5f);
-        amp_y_ = params.vertical_amplitude > math::kEpsilon
-                     ? params.vertical_amplitude
-                     : (bounds.world_bounds.valid() ? bounds.world_bounds.extents().y * 0.80f : 1.5f);
+        amp_x_ =
+            params.amplitude > math::kEpsilon
+                ? params.amplitude
+                : (bounds.world_bounds.valid() ? bounds.world_bounds.extents().x * 0.85f : 3.5f);
+        amp_y_ =
+            params.vertical_amplitude > math::kEpsilon
+                ? params.vertical_amplitude
+                : (bounds.world_bounds.valid() ? bounds.world_bounds.extents().y * 0.80f : 1.5f);
         freq_ = std::max(0.08f, params.frequency_hz > math::kEpsilon ? params.frequency_hz : 0.28f);
         state.age_seconds = 0.0f;
         state.position = sample(0.0f, bounds.world_bounds);

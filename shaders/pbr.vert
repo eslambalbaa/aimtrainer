@@ -16,14 +16,14 @@ layout(set = 0, binding = 0, std140) uniform FrameUniforms {
     vec4 sun_dir_intensity;
     vec4 sun_color_point_count;
     vec4 sky_ambient_encode_srgb;
-    vec4 ground_ambient;
+    vec4 ground_ambient_fog;
     GpuPointLight point_lights[8];
 } u_frame;
 
 layout(push_constant) uniform DrawPushConstants {
     mat4 model;
     vec4 tint_color;
-    vec4 hit_flash_hp;
+    vec4 custom_params;
 } pc;
 
 layout(location = 0) out vec3 out_world_pos;

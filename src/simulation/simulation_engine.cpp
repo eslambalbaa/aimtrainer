@@ -91,6 +91,10 @@ public:
         mesh_table_[std::string(asset_key)] = sim::RegisteredMesh{visual_mesh, std::move(mesh)};
     }
 
+    static bool is_finite_vec3(const math::vec3& v) noexcept {
+        return std::isfinite(v.x) && std::isfinite(v.y) && std::isfinite(v.z);
+    }
+
     Status load_scenario(const ScenarioDefinition& scenario, const AimConfig& aim_config,
                          std::uint64_t rng_seed) override {
         if (!initialized_ || movement_registry_ == nullptr) {
@@ -105,11 +109,72 @@ public:
             return Status::error(ErrorCode::ValidationFailed,
                                  "Scenario duration_seconds must be positive and finite");
         }
+        if (!std::isfinite(scenario.countdown_seconds) || scenario.countdown_seconds < 0.0f) {
+            return Status::error(ErrorCode::ValidationFailed,
+                                 "Scenario countdown_seconds must be non-negative and finite");
+        }
+        if (!std::isfinite(scenario.weapon.fire_rate_hz) || scenario.weapon.fire_rate_hz <= 0.0f ||
+            !std::isfinite(scenario.weapon.damage_per_hit) ||
+            scenario.weapon.damage_per_hit <= 0.0f || !std::isfinite(scenario.weapon.spread_rad) ||
+            scenario.weapon.spread_rad < 0.0f || !std::isfinite(scenario.weapon.reload_time_s) ||
+            scenario.weapon.reload_time_s < 0.0f) {
+            return Status::error(ErrorCode::ValidationFailed,
+                                 "Scenario weapon parameters must be valid finite values");
+        }
+        if (!is_finite_vec3(scenario.arena.player_spawn) ||
+            !is_finite_vec3(scenario.arena.room_half_extents) ||
+            scenario.arena.room_half_extents.x <= 0.0f ||
+            scenario.arena.room_half_extents.y <= 0.0f ||
+            scenario.arena.room_half_extents.z <= 0.0f ||
+            !std::isfinite(scenario.arena.player_initial_yaw_deg) ||
+            !std::isfinite(scenario.arena.player_initial_pitch_deg)) {
+            return Status::error(ErrorCode::ValidationFailed,
+                                 "Scenario arena parameters must be finite and valid");
+        }
+        if (!is_finite_vec3(scenario.spawn.volume.min) ||
+            !is_finite_vec3(scenario.spawn.volume.max) || !scenario.spawn.volume.valid() ||
+            !std::isfinite(scenario.spawn.grid_spacing) || scenario.spawn.grid_spacing <= 0.0f ||
+            !std::isfinite(scenario.spawn.min_target_separation) ||
+            scenario.spawn.min_target_separation < 0.0f ||
+            !std::isfinite(scenario.spawn.respawn_delay_s) ||
+            scenario.spawn.respawn_delay_s < 0.0f) {
+            return Status::error(ErrorCode::ValidationFailed,
+                                 "Scenario spawn parameters must be finite and valid");
+        }
+        for (const math::vec3& pt : scenario.spawn.fixed_points) {
+            if (!is_finite_vec3(pt)) {
+                return Status::error(ErrorCode::ValidationFailed,
+                                     "Scenario fixed_points must contain finite coordinates");
+            }
+        }
         for (const TargetArchetype& arch : scenario.targets) {
             if (!std::isfinite(arch.radius) || arch.radius <= 0.0f || !std::isfinite(arch.max_hp) ||
-                arch.max_hp <= 0.0f) {
+                arch.max_hp <= 0.0f || !std::isfinite(arch.half_height) ||
+                arch.half_height < 0.0f || !std::isfinite(arch.hp_regen_per_sec) ||
+                arch.hp_regen_per_sec < 0.0f || !std::isfinite(arch.regen_delay_s) ||
+                arch.regen_delay_s < 0.0f || !std::isfinite(arch.spawn_weight) ||
+                arch.spawn_weight <= 0.0f) {
                 return Status::error(ErrorCode::ValidationFailed,
-                                     "Target archetype radius and max_hp must be positive finite");
+                                     "Target archetype parameters must be valid finite values");
+            }
+            const MovementParams& mv = arch.movement;
+            if (mv.type.empty() || !movement_registry_->has(mv.type)) {
+                return Status::error(ErrorCode::ValidationFailed,
+                                     "Unknown movement behavior type '" + mv.type + "'");
+            }
+            if (!std::isfinite(mv.speed_min) || mv.speed_min < 0.0f ||
+                !std::isfinite(mv.speed_max) || mv.speed_max < 0.0f ||
+                !std::isfinite(mv.acceleration) || mv.acceleration < 0.0f ||
+                !std::isfinite(mv.direction_change_min_s) || mv.direction_change_min_s < 0.0f ||
+                !std::isfinite(mv.direction_change_max_s) || mv.direction_change_max_s < 0.0f ||
+                !std::isfinite(mv.amplitude) || mv.amplitude < 0.0f ||
+                !std::isfinite(mv.frequency_hz) || mv.frequency_hz < 0.0f ||
+                !std::isfinite(mv.gravity) || mv.gravity < 0.0f || !std::isfinite(mv.restitution) ||
+                mv.restitution < 0.0f || !std::isfinite(mv.orbit_radius) ||
+                mv.orbit_radius < 0.0f || !std::isfinite(mv.vertical_amplitude) ||
+                mv.vertical_amplitude < 0.0f) {
+                return Status::error(ErrorCode::ValidationFailed,
+                                     "Target movement parameters must be non-negative finite");
             }
         }
 
@@ -147,7 +212,10 @@ public:
         if (!scenario_.has_value()) {
             return;
         }
-        if (metrics_.phase == RunPhase::Active || metrics_.phase == RunPhase::Paused) {
+        const bool was_active =
+            metrics_.phase == RunPhase::Active ||
+            (metrics_.phase == RunPhase::Paused && phase_before_pause_ == RunPhase::Active);
+        if (was_active) {
             last_run_summary_ = build_run_summary(false);
         }
         reset_internal_state(RunPhase::Idle);
@@ -311,39 +379,79 @@ private:
         }
     }
 
+    void apply_player_movement(float dt, const InputSnapshot& input) noexcept {
+        if (!scenario_.has_value() || !scenario_->arena.allow_player_movement || dt <= 0.0f) {
+            return;
+        }
+        math::vec3 move_dir{0.0f, 0.0f, 0.0f};
+        math::vec3 flat_fwd = camera_.forward();
+        flat_fwd.y = 0.0f;
+        flat_fwd = math::safe_normalize(flat_fwd, {0.0f, 0.0f, -1.0f});
+        const math::vec3 flat_right = camera_.right();
+
+        if (input.is_key_down(Key::W)) {
+            move_dir += flat_fwd;
+        }
+        if (input.is_key_down(Key::S)) {
+            move_dir -= flat_fwd;
+        }
+        if (input.is_key_down(Key::D)) {
+            move_dir += flat_right;
+        }
+        if (input.is_key_down(Key::A)) {
+            move_dir -= flat_right;
+        }
+        const float len = math::length(move_dir);
+        if (len > math::kEpsilon) {
+            constexpr float kPlayerMoveSpeedMps = 4.8f;
+            constexpr float kWallMargin = 0.75f;
+            camera_.position += (move_dir / len) * (kPlayerMoveSpeedMps * dt);
+            const float max_x = std::max(0.5f, scenario_->arena.room_half_extents.x - kWallMargin);
+            const float max_z = std::max(0.5f, scenario_->arena.room_half_extents.z - kWallMargin);
+            camera_.position.x = math::clamp(camera_.position.x, -max_x, max_x);
+            camera_.position.z = math::clamp(camera_.position.z, -max_z, max_z);
+        }
+    }
+
     void advance_active_simulation(float dt, const InputSnapshot& input,
                                    std::vector<SimEvent>& out_events) {
+        const float remaining_duration =
+            std::max(0.0f, scenario_->duration_seconds - metrics_.time_elapsed_s);
+        const float step_dt = std::min(dt, remaining_duration);
+
+        apply_player_movement(step_dt, input);
         const MovementBounds bounds{scenario_->spawn.volume, camera_.position};
 
         for (TargetEntity& entity : entities_) {
             const TargetArchetype& arch = scenario_->targets[entity.archetype_index];
             if (entity.movement != nullptr) {
-                entity.movement->update(entity.kinematics, dt, arch.movement, bounds);
+                entity.movement->update(entity.kinematics, step_dt, arch.movement, bounds);
             } else {
-                entity.kinematics.age_seconds += dt;
+                entity.kinematics.age_seconds += step_dt;
             }
             if (entity.hit_flash > 0.0f) {
-                entity.hit_flash = std::max(0.0f, entity.hit_flash - dt / kHitFlashDecaySeconds);
+                entity.hit_flash =
+                    std::max(0.0f, entity.hit_flash - step_dt / kHitFlashDecaySeconds);
             }
-            entity.time_since_damaged_s += dt;
+            entity.time_since_damaged_s += step_dt;
             if (arch.hp_regen_per_sec > 0.0f && entity.hp < entity.max_hp &&
                 entity.time_since_damaged_s >= arch.regen_delay_s) {
-                entity.hp = std::min(entity.max_hp, entity.hp + arch.hp_regen_per_sec * dt);
+                entity.hp = std::min(entity.max_hp, entity.hp + arch.hp_regen_per_sec * step_dt);
                 if (entity.hp >= entity.max_hp) {
                     entity.first_damage_time_s.reset();
                 }
             }
         }
 
-        process_pending_respawns(dt);
+        process_pending_respawns(step_dt);
         sync_snapshots();
         update_crosshair_hover();
 
-        process_reload(dt, input);
-        fire_cooldown_s_ = std::max(0.0f, fire_cooldown_s_ - dt);
+        process_reload(step_dt, input);
+        fire_cooldown_s_ = std::max(-step_dt, fire_cooldown_s_ - step_dt);
 
         if (scenario_->mode == ScenarioMode::Tracking) {
-            process_tracking_step(dt, input, out_events);
+            process_tracking_step(step_dt, input, out_events);
         } else {
             process_weapon_fire(input, out_events);
         }
@@ -352,8 +460,8 @@ private:
         sync_snapshots();
         update_crosshair_hover();
 
-        metrics_.time_elapsed_s += dt;
-        if (metrics_.time_elapsed_s >= scenario_->duration_seconds) {
+        metrics_.time_elapsed_s += step_dt;
+        if (metrics_.time_elapsed_s >= scenario_->duration_seconds - 1.0e-6f) {
             metrics_.time_elapsed_s = scenario_->duration_seconds;
             metrics_.time_remaining_s = 0.0f;
             metrics_.phase = RunPhase::Completed;
@@ -403,13 +511,19 @@ private:
 
     void process_tracking_step(float dt, const InputSnapshot& input,
                                std::vector<SimEvent>& out_events) {
+        if (dt <= 0.0f) {
+            return;
+        }
+        // Total active tracking time always advances so players cannot game ToT% by releasing fire.
+        metrics_.tracking_total_time_s += static_cast<double>(dt);
+
         const WeaponProfile& weapon = scenario_->weapon;
         const bool engaged = weapon.continuous_beam || input.is_mouse_down(MouseButton::Left);
         if (!engaged || metrics_.reloading) {
+            tracking_tick_accum_s_ = 0.0f;
             return;
         }
 
-        metrics_.tracking_total_time_s += static_cast<double>(dt);
         const auto hover_hit =
             sim::raycast_targets(camera_.aim_ray(), snapshots_, snapshot_mesh_keys_, mesh_table_);
         if (hover_hit.has_value()) {
@@ -433,6 +547,10 @@ private:
             }
 
             ++metrics_.shots_fired;
+            SimEvent shot_ev;
+            shot_ev.type = SimEvent::Type::ShotFired;
+            out_events.push_back(shot_ev);
+
             const math::Ray ray{
                 camera_.position,
                 apply_cone_spread(camera_.forward(), weapon.spread_rad, rng_),
@@ -444,10 +562,8 @@ private:
                 ++metrics_.current_streak;
                 metrics_.best_streak = std::max(metrics_.best_streak, metrics_.current_streak);
 
-                TargetEntity& target = entities_[hit->index];
                 apply_damage_to_target(hit->index, hit->world_pos, weapon.damage_per_hit,
                                        SimEvent::Type::TrackingTickHit, out_events);
-                (void)target;
                 sync_snapshots();
             } else {
                 metrics_.current_streak = 0;
@@ -465,52 +581,63 @@ private:
 
     void process_weapon_fire(const InputSnapshot& input, std::vector<SimEvent>& out_events) {
         const WeaponProfile& weapon = scenario_->weapon;
-        if (metrics_.reloading || fire_cooldown_s_ > 0.0f) {
-            return;
-        }
-
         const bool auto_fire = weapon.automatic || scenario_->mode == ScenarioMode::Switching;
         const bool trigger = auto_fire ? input.is_mouse_down(MouseButton::Left)
                                        : input.was_mouse_pressed(MouseButton::Left);
         if (!trigger) {
+            fire_cooldown_s_ = std::max(0.0f, fire_cooldown_s_);
+            return;
+        }
+        if (metrics_.reloading || fire_cooldown_s_ > 0.0f) {
             return;
         }
 
-        if (weapon.magazine_size > 0u) {
-            if (metrics_.ammo_in_magazine == 0u) {
+        const float shot_interval = 1.0f / std::max(weapon.fire_rate_hz, 0.1f);
+        int shot_budget = auto_fire ? 8 : 1;
+        while (fire_cooldown_s_ <= 0.0f && shot_budget-- > 0) {
+            if (weapon.magazine_size > 0u) {
+                if (metrics_.ammo_in_magazine == 0u) {
+                    start_reload();
+                    return;
+                }
+                --metrics_.ammo_in_magazine;
+            }
+
+            // Preserve sub-frame cooldown carry-over for auto fire so DPS is frame-rate invariant.
+            fire_cooldown_s_ = auto_fire ? (fire_cooldown_s_ + shot_interval) : shot_interval;
+            ++metrics_.shots_fired;
+
+            SimEvent shot_ev;
+            shot_ev.type = SimEvent::Type::ShotFired;
+            out_events.push_back(shot_ev);
+
+            const math::Ray ray{
+                camera_.position,
+                apply_cone_spread(camera_.forward(), weapon.spread_rad, rng_),
+            };
+            const auto hit =
+                sim::raycast_targets(ray, snapshots_, snapshot_mesh_keys_, mesh_table_);
+            if (hit.has_value()) {
+                ++metrics_.shots_hit;
+                ++metrics_.current_streak;
+                metrics_.best_streak = std::max(metrics_.best_streak, metrics_.current_streak);
+                apply_damage_to_target(hit->index, hit->world_pos, weapon.damage_per_hit,
+                                       SimEvent::Type::TargetHit, out_events);
+                sync_snapshots();
+            } else {
+                metrics_.current_streak = 0;
+                SimEvent miss_ev;
+                miss_ev.type = SimEvent::Type::ShotMissed;
+                out_events.push_back(miss_ev);
+            }
+
+            if (weapon.magazine_size > 0u && metrics_.ammo_in_magazine == 0u) {
                 start_reload();
                 return;
             }
-            --metrics_.ammo_in_magazine;
-        }
-
-        fire_cooldown_s_ = 1.0f / std::max(weapon.fire_rate_hz, 0.1f);
-        ++metrics_.shots_fired;
-
-        SimEvent shot_ev;
-        shot_ev.type = SimEvent::Type::ShotFired;
-        out_events.push_back(shot_ev);
-
-        const math::Ray ray{
-            camera_.position,
-            apply_cone_spread(camera_.forward(), weapon.spread_rad, rng_),
-        };
-        const auto hit = sim::raycast_targets(ray, snapshots_, snapshot_mesh_keys_, mesh_table_);
-        if (hit.has_value()) {
-            ++metrics_.shots_hit;
-            ++metrics_.current_streak;
-            metrics_.best_streak = std::max(metrics_.best_streak, metrics_.current_streak);
-            apply_damage_to_target(hit->index, hit->world_pos, weapon.damage_per_hit,
-                                   SimEvent::Type::TargetHit, out_events);
-        } else {
-            metrics_.current_streak = 0;
-            SimEvent miss_ev;
-            miss_ev.type = SimEvent::Type::ShotMissed;
-            out_events.push_back(miss_ev);
-        }
-
-        if (weapon.magazine_size > 0u && metrics_.ammo_in_magazine == 0u) {
-            start_reload();
+            if (!auto_fire) {
+                break;
+            }
         }
     }
 
@@ -621,10 +748,15 @@ private:
             snap.archetype_id = arch.id;
             snap.transform.position = e.kinematics.position;
             snap.transform.rotation = e.kinematics.rotation;
-            snap.transform.scale = {1.0f, 1.0f, 1.0f};
+            if (arch.shape == HitShapeType::Mesh) {
+                snap.transform.scale = {arch.radius, arch.radius, arch.radius};
+            } else {
+                snap.transform.scale = {1.0f, 1.0f, 1.0f};
+            }
             snap.shape = arch.shape;
             snap.radius = arch.radius;
             snap.half_height = arch.half_height;
+            snap.headshot_only = arch.headshot_only;
             snap.hp = e.hp;
             snap.max_hp = e.max_hp;
             snap.color = arch.color;
@@ -705,16 +837,19 @@ private:
         const SpawnRule& spawn = scenario_->spawn;
 
         if (spawn.pattern == "grid" && !grid_slots_.empty()) {
+            const auto slot_occupied = [this](std::size_t slot_idx) {
+                return std::any_of(
+                    entities_.begin(), entities_.end(),
+                    [slot_idx](const TargetEntity& e) { return e.spawn_slot == slot_idx; });
+            };
             std::vector<std::size_t> free_slots;
             for (std::size_t i = 0; i < grid_slots_.size(); ++i) {
-                const bool occupied =
-                    std::any_of(entities_.begin(), entities_.end(),
-                                [i](const TargetEntity& e) { return e.spawn_slot == i; });
-                if (!occupied && last_killed_slot_ != i) {
+                if (!slot_occupied(i) && last_killed_slot_ != i) {
                     free_slots.push_back(i);
                 }
             }
-            if (free_slots.empty() && last_killed_slot_.has_value()) {
+            if (free_slots.empty() && last_killed_slot_.has_value() &&
+                *last_killed_slot_ < grid_slots_.size() && !slot_occupied(*last_killed_slot_)) {
                 free_slots.push_back(*last_killed_slot_);
             }
             if (!free_slots.empty()) {
@@ -722,6 +857,10 @@ private:
                 const std::size_t slot = free_slots[dist(rng_)];
                 return {grid_slots_[slot], slot};
             }
+            // All grid slots are already occupied: stay on the grid instead of escaping to random.
+            std::uniform_int_distribution<std::size_t> dist(0, grid_slots_.size() - 1);
+            const std::size_t slot = dist(rng_);
+            return {grid_slots_[slot], slot};
         }
 
         if (spawn.pattern == "fixed_points" && !spawn.fixed_points.empty()) {

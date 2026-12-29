@@ -58,7 +58,12 @@ def compile_shader(compiler: Path, kind: str, src: Path, dst: Path) -> bool:
 def main() -> int:
     repo_root = Path(__file__).resolve().parent.parent
     parser = argparse.ArgumentParser(description="Compile GLSL shaders to Vulkan 1.3 SPIR-V.")
-    parser.add_argument("--src", type=Path, default=repo_root / "shaders", help="Source shaders directory")
+    parser.add_argument(
+        "--src",
+        type=Path,
+        default=repo_root / "libs" / "vkforge" / "shaders",
+        help="Source shaders directory",
+    )
     parser.add_argument("--out", type=Path, default=repo_root / "build" / "shaders", help="Output SPIR-V directory")
     args = parser.parse_args()
 

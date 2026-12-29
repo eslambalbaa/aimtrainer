@@ -310,6 +310,9 @@ public:
         }
 
         initialized_ = true;
+        if (initialized_ && engine_.get() != nullptr) {
+            ma_engine_set_volume(engine_.get(), config_.muted ? 0.0f : 1.0f);
+        }
         return Status::ok_status();
     }
 
@@ -321,7 +324,12 @@ public:
         initialized_ = false;
     }
 
-    void apply_config(const AudioConfig& config) override { config_ = config; }
+    void apply_config(const AudioConfig& config) override {
+        config_ = config;
+        if (initialized_ && engine_.get() != nullptr) {
+            ma_engine_set_volume(engine_.get(), config_.muted ? 0.0f : 1.0f);
+        }
+    }
 
     Result<SoundHandle> load_sound(const std::filesystem::path& path) override {
         if (!initialized_) {
@@ -398,8 +406,7 @@ public:
             return;
         }
         Clip& clip = *loaded_clips_[static_cast<std::size_t>(sound.value - 1)];
-        const float gain = sanitized_volume(config_.master_volume) *
-                           sanitized_volume(config_.hit_volume) * sanitized_volume(gain_scale);
+        const float gain = sanitized_volume(config_.master_volume) * sanitized_volume(gain_scale);
         trigger_clip(clip, gain, sanitized_pitch(pitch_scale));
     }
 

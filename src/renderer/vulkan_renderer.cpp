@@ -1,13 +1,12 @@
 #include "core/i_renderer.hpp"
 
-#include <vkforge/vkforge.hpp>
-
 #include <algorithm>
 #include <cstdint>
 #include <cstring>
 #include <memory>
 #include <utility>
 #include <vector>
+#include <vkforge/vkforge.hpp>
 
 namespace aim {
 namespace {
@@ -125,7 +124,7 @@ public:
         frame_counter_ = 0;
 
         vkforge::SurfaceProvider provider;
-        provider.required_instance_extensions = [&platform]() {
+        provider.required_instance_extensions = [&platform] {
             return platform.required_vulkan_instance_extensions();
         };
         provider.create_surface = [&platform](void* vk_instance,
@@ -138,7 +137,9 @@ public:
             const Extent2D ext = platform.framebuffer_extent();
             return {ext.width, ext.height};
         };
-        provider.is_minimized = [&platform]() -> bool { return platform.is_minimized(); };
+        provider.is_minimized = [&platform]() -> bool {
+            return platform.is_minimized();
+        };
 
         vkforge::RendererConfig vk_cfg;
         vk_cfg.app_name = "aimtrainer";
@@ -226,6 +227,7 @@ public:
         vk_mat.metallic_factor = material.metallic_factor;
         vk_mat.roughness_factor = material.roughness_factor;
         vk_mat.procedural_grid = material.procedural_grid;
+        vk_mat.double_sided = material.double_sided;
 
         auto res = backend_->create_material(vk_mat, vkforge::TextureHandle{albedo.value},
                                              vkforge::TextureHandle{normal.value},
@@ -319,8 +321,7 @@ public:
                 math::radians(math::clamp(frame.viewmodel_fov_deg, 40.0f, 90.0f));
             vm_cam.near_z = 0.02f;
             vk_frame.has_overlay_view_proj = true;
-            vk_frame.overlay_view_proj =
-                to_mat4(vm_cam.proj_matrix_infinite_reverse_z() * view);
+            vk_frame.overlay_view_proj = to_mat4(vm_cam.proj_matrix_infinite_reverse_z() * view);
         }
 
         ++frame_counter_;

@@ -14,6 +14,7 @@
 #include "math/vk_math.hpp"
 
 #include <cmath>
+#include <limits>
 #include <memory>
 #include <string>
 #include <unordered_map>
@@ -63,6 +64,7 @@ public:
 
     [[nodiscard]] std::vector<std::string> registered_types() const override {
         std::vector<std::string> keys;
+        keys.reserve(factories_.size());
         for (const auto& [k, _] : factories_) {
             keys.push_back(k);
         }
@@ -418,4 +420,92 @@ TEST_CASE("Countdown ticks, pause/resume, grid spawn non-overlap, and magazine r
     }
     CHECK(!sim->metrics().reloading);
     CHECK(sim->metrics().ammo_in_magazine == 2u);
+}
+
+TEST_CASE("Scenario validation rejects unknown movement types and non-finite weapon fields") {
+    FakeMovementRegistry registry;
+    auto sim = create_simulation();
+    REQUIRE(sim->initialize(registry).ok());
+
+    auto bad_move = make_base_scenario(ScenarioMode::Clicking);
+    bad_move.targets[0].movement.type = "not_registered";
+    CHECK(sim->load_scenario(bad_move, AimConfig{}, 1).code() == ErrorCode::ValidationFailed);
+
+    auto bad_weapon = make_base_scenario(ScenarioMode::Clicking);
+    bad_weapon.weapon.fire_rate_hz = std::numeric_limits<float>::quiet_NaN();
+    CHECK(sim->load_scenario(bad_weapon, AimConfig{}, 1).code() == ErrorCode::ValidationFailed);
+
+    auto bad_damage = make_base_scenario(ScenarioMode::Clicking);
+    bad_damage.weapon.damage_per_hit = -1.0f;
+    CHECK(sim->load_scenario(bad_damage, AimConfig{}, 1).code() == ErrorCode::ValidationFailed);
+}
+
+TEST_CASE("Tracking final step clamps to duration and counts unengaged time") {
+    FakeMovementRegistry registry;
+    auto sim = create_simulation();
+    REQUIRE(sim->initialize(registry).ok());
+
+    auto scenario = make_base_scenario(ScenarioMode::Tracking);
+    scenario.duration_seconds = 0.15f;
+    scenario.weapon.continuous_beam = false;
+    scenario.weapon.fire_rate_hz = 20.0f;
+    scenario.targets[0].max_hp = 10000.0f;
+    REQUIRE(sim->load_scenario(scenario, AimConfig{}, 42).ok());
+    sim->start_run();
+
+    FrameTiming timing;
+    timing.dt_seconds = 0.1;
+    std::vector<SimEvent> events;
+    InputSnapshot held;
+    held.mouse_down[static_cast<std::size_t>(MouseButton::Left)] = true;
+    InputSnapshot released;
+
+    // 0.1s engaged on target, then final 0.1s frame crosses 0.15s boundary (effective 0.05s)
+    // unengaged.
+    sim->step(timing, held, events);
+    sim->step(timing, released, events);
+
+    CHECK(sim->metrics().phase == RunPhase::Completed);
+    CHECK(sim->metrics().tracking_total_time_s == doctest::Approx(0.15).epsilon(1.0e-4));
+    CHECK(sim->metrics().tracking_time_on_target_s == doctest::Approx(0.10).epsilon(1.0e-4));
+    CHECK(static_cast<double>(sim->metrics().time_on_target_percent()) ==
+          doctest::Approx(66.6667).epsilon(0.01));
+}
+
+TEST_CASE("Headshot-only capsule targets require head hits and WASD movement works when enabled") {
+    FakeMovementRegistry registry;
+    auto sim = create_simulation();
+    REQUIRE(sim->initialize(registry).ok());
+
+    auto scenario = make_base_scenario(ScenarioMode::Clicking);
+    scenario.arena.allow_player_movement = true;
+    scenario.targets[0].shape = HitShapeType::Capsule;
+    scenario.targets[0].radius = 0.28f;
+    scenario.targets[0].half_height = 0.52f;
+    scenario.targets[0].headshot_only = true;
+    // Place torso at eye height (y=1.7) so straight-ahead shot hits body, not head (y=2.36).
+    scenario.spawn.fixed_points = {{0.0f, 1.7f, 0.0f}};
+    REQUIRE(sim->load_scenario(scenario, AimConfig{}, 99).ok());
+    sim->start_run();
+
+    FrameTiming timing;
+    timing.dt_seconds = 0.05;
+    std::vector<SimEvent> events;
+    InputSnapshot fire_only;
+    fire_only.mouse_pressed[static_cast<std::size_t>(MouseButton::Left)] = true;
+    sim->step(timing, fire_only, events);
+    CHECK(sim->metrics().kills == 0u);
+
+    // Place target so head center (1.0 + 0.82 * 0.80 = 1.656) aligns with eye height (y=1.7).
+    scenario.spawn.fixed_points = {{0.0f, 1.0f, 0.0f}};
+    REQUIRE(sim->load_scenario(scenario, AimConfig{}, 100).ok());
+    sim->start_run();
+    sim->step(timing, fire_only, events);
+    CHECK(sim->metrics().kills == 1u);
+
+    InputSnapshot strafe_right;
+    strafe_right.keys_down[static_cast<std::size_t>(Key::D)] = true;
+    const float start_x = sim->camera().position.x;
+    sim->step(timing, strafe_right, events);
+    CHECK(sim->camera().position.x > start_x + 0.1f);
 }

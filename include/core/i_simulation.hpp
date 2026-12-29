@@ -52,6 +52,7 @@ struct TargetSnapshot {
     HitShapeType shape = HitShapeType::Sphere;
     float radius = 0.35f;
     float half_height = 0.45f;
+    bool headshot_only = false;
     float hp = 1.0f;
     float max_hp = 1.0f;
     math::vec4 color{0.15f, 0.85f, 0.95f, 1.0f};

@@ -17,7 +17,7 @@ layout(set = 0, binding = 0, std140) uniform FrameUniforms {
     vec4 sun_dir_intensity;
     vec4 sun_color_point_count;
     vec4 sky_ambient_encode_srgb;
-    vec4 ground_ambient;
+    vec4 ground_ambient_fog;
     GpuPointLight point_lights[8];
 } u_frame;
 
@@ -34,7 +34,8 @@ layout(set = 1, binding = 3) uniform sampler2D u_mr_tex;
 layout(push_constant) uniform DrawPushConstants {
     mat4 model;
     vec4 tint_color;
-    vec4 hit_flash_hp;
+    // x = flash [0,1], y = health_fraction [0,1], z = highlight_entity_flag, w = rim_strength
+    vec4 custom_params;
 } pc;
 
 layout(location = 0) out vec4 out_color;
@@ -93,13 +94,12 @@ float grid_line_factor(vec2 coord, float cell_size, float line_width) {
     vec2 grid = abs(fract(scaled - 0.5) - 0.5) / (deriv * line_width);
     float line = min(grid.x, grid.y);
     float raw = 1.0 - clamp(line, 0.0, 1.0);
-    // Attenuate lines that become sub-pixel at steep grazing angles to eliminate shimmer.
     float filter_fade = clamp(1.0 - max(deriv.x, deriv.y) * 1.4, 0.0, 1.0);
     return raw * filter_fade;
 }
 
-vec3 apply_procedural_arena_grid(vec3 base_albedo, vec3 world_pos, vec3 world_normal,
-                                 float cam_dist, float ndv) {
+vec3 apply_procedural_grid(vec3 base_albedo, vec3 world_pos, vec3 world_normal,
+                           float cam_dist, float ndv) {
     vec3 an = abs(world_normal);
     vec2 planar = (an.y > 0.5) ? world_pos.xz : ((an.x > 0.5) ? world_pos.zy : world_pos.xy);
     float minor = grid_line_factor(planar, 1.0, 1.10);
@@ -109,7 +109,6 @@ vec3 apply_procedural_arena_grid(vec3 base_albedo, vec3 world_pos, vec3 world_no
     float angle_fade = pow(max(clamp(ndv, 0.0, 1.0), 1e-5), 0.35);
     float visibility = dist_fade * mix(0.25, 1.0, angle_fade);
 
-    // Subtle matte checker variation per 4m bay panel for clean spatial depth cues.
     vec2 tile = floor(planar / 4.0);
     float checker = mod(tile.x + tile.y, 2.0);
     vec3 panel_albedo = base_albedo * mix(0.94, 1.05, checker);
@@ -122,20 +121,17 @@ vec3 apply_procedural_arena_grid(vec3 base_albedo, vec3 world_pos, vec3 world_no
     return shaded;
 }
 
-float arena_contact_ao(vec3 world_pos, vec3 world_normal) {
-    // Grounding shadow along floor-wall seams, wall corners, and ceiling junction.
-    float floor_seam = smoothstep(0.0, 0.95, world_pos.y);
-    float ceil_seam = 1.0 - smoothstep(10.6, 12.0, world_pos.y);
-    float wall_x = 1.0 - smoothstep(10.2, 12.0, abs(world_pos.x));
-    float wall_z = 1.0 - smoothstep(12.2, 14.0, abs(world_pos.z));
+float room_contact_ao(vec3 world_pos, vec3 world_normal) {
+    float floor_seam = smoothstep(0.0, 0.85, world_pos.y);
+    float wall_x = 1.0 - smoothstep(10.5, 12.6, abs(world_pos.x));
+    float wall_z = 1.0 - smoothstep(12.5, 14.6, abs(world_pos.z));
 
     float ao = 1.0;
     if (abs(world_normal.y) > 0.5) {
-        ao *= mix(0.68, 1.0, wall_x * wall_z);
+        ao *= mix(0.76, 1.0, wall_x * wall_z);
     } else {
-        ao *= mix(0.66, 1.0, floor_seam);
-        ao *= mix(0.76, 1.0, ceil_seam);
-        ao *= mix(0.76, 1.0, max(wall_x, wall_z));
+        ao *= mix(0.74, 1.0, floor_seam);
+        ao *= mix(0.84, 1.0, max(wall_x, wall_z));
     }
     return ao;
 }
@@ -180,17 +176,17 @@ void main() {
     vec3 v = to_cam / max(cam_dist, 1e-5);
     float ndv = max(dot(n, v), 0.0);
 
-    bool is_target = pc.hit_flash_hp.z > 0.5;
-    float hp_frac = clamp(pc.hit_flash_hp.y, 0.0, 1.0);
+    bool is_entity = pc.custom_params.z > 0.5;
+    float hp_frac = clamp(pc.custom_params.y, 0.0, 1.0);
+    float rim_strength = pc.custom_params.w;
 
     if (u_mat.roughness_flags.y > 0.5) {
-        albedo = apply_procedural_arena_grid(albedo, in_world_pos, n, cam_dist, ndv);
+        albedo = apply_procedural_grid(albedo, in_world_pos, n, cam_dist, ndv);
     }
 
-    // Shift damaged multi-HP target albedo smoothly toward amber/crimson for instant readability.
-    if (is_target && hp_frac < 0.995) {
-        vec3 dmg_tint = mix(vec3(1.0, 0.20, 0.16), vec3(1.0, 0.76, 0.18), hp_frac);
-        albedo = mix(albedo, dmg_tint, (1.0 - hp_frac) * 0.65);
+    if (is_entity && hp_frac < 0.995) {
+        vec3 dmg_tint = mix(vec3(1.0, 0.22, 0.16), vec3(1.0, 0.78, 0.20), hp_frac);
+        albedo = mix(albedo, dmg_tint, (1.0 - hp_frac) * 0.45);
     }
 
     vec3 f0 = mix(vec3(0.04), albedo, metallic);
@@ -201,12 +197,12 @@ void main() {
     vec3 sun_radiance = u_frame.sun_color_point_count.rgb * u_frame.sun_dir_intensity.w;
     lo += eval_pbr_light(n, v, sun_l, sun_radiance, albedo, metallic, roughness, f0);
 
-    // Cool opposite fill light so shadowed sides of targets preserve clear 3D curvature.
-    vec3 fill_l = normalize(vec3(0.45, 0.35, 0.82));
-    vec3 fill_rad = vec3(0.42, 0.54, 0.72) * 0.65;
+    // Subtle cool opposite fill light so shadowed sides preserve 3D form.
+    vec3 fill_l = normalize(vec3(0.45, 0.38, 0.80));
+    vec3 fill_rad = vec3(0.48, 0.58, 0.74) * 0.55;
     lo += eval_pbr_light(n, v, fill_l, fill_rad, albedo, metallic, roughness, f0);
 
-    // Local arena point lights with smooth range windowing.
+    // Local point lights with smooth range windowing.
     int light_count = clamp(int(u_frame.sun_color_point_count.w + 0.5), 0, 8);
     for (int i = 0; i < light_count; ++i) {
         vec3 to_light = u_frame.point_lights[i].pos_range.xyz - in_world_pos;
@@ -224,50 +220,49 @@ void main() {
         }
     }
 
-    // Hemisphere ambient lighting + arena contact grounding AO.
-    float ao = is_target ? 1.0 : arena_contact_ao(in_world_pos, n);
+    float fog_strength = clamp(u_frame.ground_ambient_fog.w, 0.0, 0.85);
+    // Apply indoor room seam AO only to enclosed arenas (never to viewmodels or open-sky maps).
+    float indoor_ao_weight = smoothstep(0.11, 0.22, fog_strength);
+    float ao = is_entity ? 1.0 : mix(1.0, room_contact_ao(in_world_pos, n), indoor_ao_weight);
     float hemi = n.y * 0.5 + 0.5;
     vec3 ambient_irrad =
-        mix(u_frame.ground_ambient.rgb, u_frame.sky_ambient_encode_srgb.rgb, hemi) * ao;
+        mix(u_frame.ground_ambient_fog.rgb, u_frame.sky_ambient_encode_srgb.rgb, hemi) * ao;
     vec3 fresnel_amb = fresnel_schlick(ndv, f0);
     vec3 diffuse_amb = (1.0 - fresnel_amb) * (1.0 - metallic) * albedo * ambient_irrad;
     vec3 spec_amb = fresnel_amb * ambient_irrad * (1.0 - roughness * 0.70);
 
     vec3 emissive = u_mat.emissive_metallic.rgb;
 
-    if (is_target) {
-        // Subtle Fresnel rim outline separates targets cleanly from dark matte walls.
-        float rim = pow(max(clamp(1.0 - ndv, 0.0, 1.0), 1e-5), 2.7);
-        vec3 rim_col = mix(albedo, vec3(0.95, 0.98, 1.0), 0.45);
-        emissive += rim_col * (rim * 0.72);
+    if (is_entity) {
+        float effective_rim = rim_strength > 0.001 ? rim_strength : 0.32;
+        float rim = pow(max(clamp(1.0 - ndv, 0.0, 1.0), 1e-5), 3.0);
+        vec3 rim_col = mix(albedo, vec3(0.95, 0.98, 1.0), 0.55);
+        emissive += rim_col * (rim * effective_rim);
 
-        // Diegetic horizontal HP level band on damaged targets (local Y in [-1, 1]).
         if (hp_frac < 0.995) {
             float norm_y = clamp(in_local_pos.y * 0.5 + 0.5, 0.0, 1.0);
-            float bar_edge = 1.0 - smoothstep(0.0, 0.06, abs(norm_y - hp_frac));
+            float bar_edge = 1.0 - smoothstep(0.0, 0.055, abs(norm_y - hp_frac));
             vec3 hp_col = mix(vec3(1.0, 0.22, 0.16), vec3(0.15, 0.95, 0.65), hp_frac);
-            emissive += hp_col * (bar_edge * 1.1);
+            emissive += hp_col * (bar_edge * 0.95);
         }
 
-        // Crisp white-gold hit flash pulse.
-        float hit_flash = clamp(pc.hit_flash_hp.x, 0.0, 1.0);
-        if (hit_flash > 0.001) {
-            emissive += mix(albedo, vec3(1.0, 0.96, 0.80), 0.75) * (hit_flash * 2.6);
+        float flash = clamp(pc.custom_params.x, 0.0, 1.0);
+        if (flash > 0.001) {
+            emissive += mix(albedo, vec3(1.0, 0.95, 0.78), 0.78) * (flash * 2.4);
         }
     }
 
     vec3 hdr = diffuse_amb + spec_amb + lo + emissive;
 
-    // Gentle atmospheric depth fog on arena geometry to separate foreground targets from walls.
-    if (!is_target) {
-        float fog_t = smoothstep(8.0, 34.0, cam_dist) * 0.30;
-        vec3 fog_color = mix(u_frame.ground_ambient.rgb, u_frame.sky_ambient_encode_srgb.rgb, 0.42);
+    if (!is_entity && fog_strength > 0.001) {
+        float fog_t = smoothstep(9.0, 38.0, cam_dist) * fog_strength;
+        vec3 fog_color =
+            mix(u_frame.ground_ambient_fog.rgb, u_frame.sky_ambient_encode_srgb.rgb, 0.50);
         hdr = mix(hdr, fog_color, fog_t);
     }
 
     vec3 mapped = aces_tonemap(hdr * max(u_frame.camera_pos_exposure.w, 0.01));
 
-    // Only encode sRGB manually if swapchain format is UNORM rather than SRGB.
     if (u_frame.sky_ambient_encode_srgb.w > 0.5) {
         mapped = linear_to_srgb(mapped);
     }

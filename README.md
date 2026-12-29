@@ -5,9 +5,9 @@ Cross-platform, high-performance 3D FPS Aim Trainer built with **C++20** and **V
 ## Features
 
 - **Standalone Shippable Vulkan 1.3+ Library (`libs/vkforge`):** Window-system-agnostic, drop-in C++20 PBR renderer using Dynamic Rendering (`vkCmdBeginRendering`), `synchronization2`, `volk`, VMA, Infinite Reverse-Z depth, hardware mipmap generation + 16x anisotropic filtering, MSAA, two-pass viewmodel projection, GPU timestamp queries, and uncapped low-latency presentation (`Immediate` / `Mailbox` / `FIFO`). See [libs/vkforge/README.md](libs/vkforge/README.md) to drop it directly into any C++20 project.
-- **5 Realistic Playable Arenas & Realistic Models:** Tactical Shooting Range, Sunlit Desert Courtyard, Industrial Killhouse Warehouse, Cyber Esports Lab, and Classic Minimal Pro Grid — paired with a realistic tactical soldier model (`target_bot.glb`) and animated first-person weapon viewmodels (`HK 416 Rifle` and `TTI Pit Viper Pistol`, toggleable anytime with `V`, in Pause, or in Settings).
+- **6 Realistic Playable Arenas & Realistic Models:** Tactical Shooting Range, Sunlit Desert Courtyard, Open-Air Sky Colosseum, Industrial Killhouse Warehouse, Cyber Esports Lab, and Classic Minimal Pro Grid — paired with a realistic tactical soldier model (`target_bot.glb`) and animated first-person weapon viewmodels (`HK 416 Rifle` and `TTI Pit Viper Pistol`, toggleable anytime with `V`, in Pause, or in Settings).
 - **Deterministic FPS Aim Mechanics:** Raw unaccelerated mouse input via SDL3, exact `cm/360` + DPI + horizontal/vertical FOV conversion, and analytical ray-sphere, ray-capsule, and ray-mesh hit detection backed by a custom SIMD-accelerated (AVX2/SSE/NEON with scalar fallback) math library.
-- **14 Data-Driven Drills & 4 Playlists:** Hot-reloadable JSON drills (`scenarios/*.json`) and playlists (`playlists/*.json`) validated against JSON Schemas (`scenarios/schema/`), covering `clicking`, `tracking`, and `switching` modes plus an extensible `IMovementRegistry` (`static`, `strafe`, `bounce`, `sine_orbit`, `crouch_strafe`, `jiggle_peek`, `popcorn`, `spiral_glide`).
+- **22 Data-Driven Drills & 5 Playlists:** Hot-reloadable JSON drills (`scenarios/*.json`) and playlists (`playlists/*.json`) validated against JSON Schemas (`scenarios/schema/`), covering `clicking`, `tracking`, and `switching` modes plus an extensible `IMovementRegistry` (`static`, `strafe`, `bounce`, `sine_orbit`, `crouch_strafe`, `jiggle_peek`, `popcorn`, `spiral_glide`).
 - **Audio, Stats, UI & Native Windows Launch:** Low-latency `miniaudio` cue playback with procedural fallback cues, append-only JSONL run history with CSV export, Dear ImGui interface with live telemetry & progression sparklines, and a native `WIN32` GUI subsystem executable on Windows (no console/PowerShell popup on launch).
 - **Self-Contained Dependencies:** All third-party dependencies (`SDL3`, `Vulkan-Headers`, `volk`, `VMA`, `nlohmann/json`, `miniaudio`, `tinygltf`, `Dear ImGui`, `doctest`, and optional `glslang`) are fetched locally into the CMake build directory with zero global system modifications.
 
@@ -53,7 +53,10 @@ From the repository root:
 | Flag | Description |
 | :--- | :--- |
 | `--scenario <id>` | Start directly into the specified scenario ID (e.g., `gridshot`, `microflick`, `fast_strafes`, `smooth_tracking`, `target_switch`). |
+| `--arena <id>` | Temporarily override the active arena map (`auto`, `shooting_range`, `desert_courtyard`, `sky_colosseum`, `warehouse`, `cyber_lab`, `minimal`). |
+| `--weapon <id>` | Temporarily override the weapon viewmodel (`rifle`, `pistol`, `minimal`, `none`). |
 | `--smoke-test-frames <N>` | Render `N` frames and exit cleanly with status `0` (useful for automated runtime verification). |
+| `--screenshot <path.bmp>` | Capture a rendered frame to a 24-bit BMP image. |
 | `--help`, `-h` | Print command-line usage and exit. |
 
 ## Testing & Validation

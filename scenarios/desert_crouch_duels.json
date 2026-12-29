@@ -27,7 +27,7 @@
   },
   "spawn": {
     "pattern": "random_volume",
-    "volume_min": [-5.8, 0.90, -6.5],
+    "volume_min": [-5.8, 0.56, -6.5],
     "volume_max": [5.8, 0.95, -2.2],
     "min_target_separation": 2.0,
     "simultaneous_targets": 2,

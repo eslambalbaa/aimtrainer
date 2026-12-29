@@ -4,6 +4,7 @@
 
 #include <SDL3/SDL_keycode.h>
 #include <SDL3/SDL_mouse.h>
+#include <SDL3/SDL_scancode.h>
 #define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
 #include <doctest/doctest.h>
 
@@ -41,6 +42,13 @@ TEST_CASE("SDL keycode and mouse button mapping covers contract enums") {
     CHECK(map_sdl_keycode(SDLK_LEFT) == Key::Left);
     CHECK(map_sdl_keycode(SDLK_RIGHT) == Key::Right);
     CHECK(map_sdl_keycode(SDLK_Z) == Key::Unknown);
+
+    CHECK(map_sdl_scancode(SDL_SCANCODE_R) == Key::R);
+    CHECK(map_sdl_scancode(SDL_SCANCODE_V) == Key::V);
+    CHECK(map_sdl_scancode(SDL_SCANCODE_W) == Key::W);
+    CHECK(map_sdl_scancode(SDL_SCANCODE_ESCAPE) == Key::Escape);
+    CHECK(map_sdl_scancode(SDL_SCANCODE_F11) == Key::F11);
+    CHECK(map_sdl_scancode(SDL_SCANCODE_Z) == Key::Unknown);
 
     CHECK(map_sdl_mouse_button(SDL_BUTTON_LEFT) == MouseButton::Left);
     CHECK(map_sdl_mouse_button(SDL_BUTTON_RIGHT) == MouseButton::Right);

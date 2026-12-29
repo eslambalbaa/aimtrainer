@@ -133,7 +133,7 @@ public:
             return;
         }
         for (const auto& entry : object.items()) {
-            const std::string key = entry.key();
+            const std::string& key = entry.key();
             bool known = false;
             for (std::string_view candidate : allowed) {
                 if (candidate == key) {
@@ -394,13 +394,26 @@ void validate_movement(const Json& movement, std::string_view path, SchemaChecke
         return;
     }
     checker.string_field(movement, "type", path, true, false);
-    checker.number_field(movement, "speed_min", path, false, SchemaChecker::at_least(0.0));
-    checker.number_field(movement, "speed_max", path, false, SchemaChecker::at_least(0.0));
+    const Json* speed_min =
+        checker.number_field(movement, "speed_min", path, false, SchemaChecker::at_least(0.0));
+    const Json* speed_max =
+        checker.number_field(movement, "speed_max", path, false, SchemaChecker::at_least(0.0));
+    if (checker.ok() && speed_min != nullptr && speed_max != nullptr &&
+        speed_min->get<double>() > speed_max->get<double>()) {
+        checker.fail(join_path(path, "speed_min") + " must be <= speed_max");
+        return;
+    }
     checker.number_field(movement, "acceleration", path, false, SchemaChecker::at_least(0.0));
-    checker.number_field(movement, "direction_change_min_s", path, false,
-                         SchemaChecker::at_least(0.0));
-    checker.number_field(movement, "direction_change_max_s", path, false,
-                         SchemaChecker::at_least(0.0));
+    const Json* dir_min = checker.number_field(movement, "direction_change_min_s", path, false,
+                                               SchemaChecker::at_least(0.0));
+    const Json* dir_max = checker.number_field(movement, "direction_change_max_s", path, false,
+                                               SchemaChecker::at_least(0.0));
+    if (checker.ok() && dir_min != nullptr && dir_max != nullptr &&
+        dir_min->get<double>() > dir_max->get<double>()) {
+        checker.fail(join_path(path, "direction_change_min_s") +
+                     " must be <= direction_change_max_s");
+        return;
+    }
     checker.number_field(movement, "amplitude", path, false, SchemaChecker::at_least(0.0));
     checker.number_field(movement, "frequency_hz", path, false, SchemaChecker::at_least(0.0));
     checker.number_field(movement, "gravity", path, false, SchemaChecker::at_least(0.0));
@@ -416,8 +429,8 @@ void validate_target(const Json& target, std::size_t index, SchemaChecker& check
         return;
     }
     checker.allowed_keys(target, path,
-                         {"id", "shape", "radius", "half_height", "mesh_asset", "max_hp",
-                          "hp_regen_per_sec", "regen_delay_s", "color", "spawn_weight",
+                         {"id", "shape", "radius", "half_height", "headshot_only", "mesh_asset",
+                          "max_hp", "hp_regen_per_sec", "regen_delay_s", "color", "spawn_weight",
                           "movement"});
     if (!checker.ok()) {
         return;
@@ -426,11 +439,21 @@ void validate_target(const Json& target, std::size_t index, SchemaChecker& check
     checker.enum_field(target, "shape", path, false, {"sphere", "capsule", "mesh"});
     checker.number_field(target, "radius", path, false, SchemaChecker::above(0.0));
     checker.number_field(target, "half_height", path, false, SchemaChecker::at_least(0.0));
+    checker.bool_field(target, "headshot_only", path, false);
     checker.string_field(target, "mesh_asset", path, false);
     checker.number_field(target, "max_hp", path, false, SchemaChecker::above(0.0));
     checker.number_field(target, "hp_regen_per_sec", path, false, SchemaChecker::at_least(0.0));
     checker.number_field(target, "regen_delay_s", path, false, SchemaChecker::at_least(0.0));
-    checker.vec_field(target, "color", path, 4, false);
+    if (const Json* color = checker.vec_field(target, "color", path, 4, false)) {
+        for (std::size_t c = 0; c < 4; ++c) {
+            const double comp = (*color)[c].get<double>();
+            if (comp < 0.0 || comp > 1.0) {
+                checker.fail(join_path(path, "color") + "[" + std::to_string(c) +
+                             "] must be in [0, 1]");
+                return;
+            }
+        }
+    }
     checker.number_field(target, "spawn_weight", path, false, SchemaChecker::above(0.0));
     if (!checker.ok()) {
         return;
@@ -452,7 +475,14 @@ void validate_arena(const Json& arena, SchemaChecker& checker) {
         return;
     }
     checker.string_field(arena, "model_asset", "arena", false);
-    checker.vec_field(arena, "room_half_extents", "arena", 3, false);
+    if (const Json* ext = checker.vec_field(arena, "room_half_extents", "arena", 3, false)) {
+        for (std::size_t c = 0; c < 3; ++c) {
+            if ((*ext)[c].get<double>() <= 0.0) {
+                checker.fail("arena.room_half_extents[" + std::to_string(c) + "] must be > 0");
+                return;
+            }
+        }
+    }
     checker.vec_field(arena, "player_spawn", "arena", 3, false);
     checker.number_field(arena, "player_initial_yaw_deg", "arena", false);
     checker.number_field(arena, "player_initial_pitch_deg", "arena", false);
@@ -489,10 +519,18 @@ void validate_spawn(const Json& spawn, SchemaChecker& checker) {
     if (!checker.ok()) {
         return;
     }
-    checker.enum_field(spawn, "pattern", "spawn", false,
-                       {"random_volume", "grid", "arc", "fixed_points"});
-    checker.vec_field(spawn, "volume_min", "spawn", 3, false);
-    checker.vec_field(spawn, "volume_max", "spawn", 3, false);
+    const Json* pattern = checker.enum_field(spawn, "pattern", "spawn", false,
+                                             {"random_volume", "grid", "arc", "fixed_points"});
+    const Json* vol_min = checker.vec_field(spawn, "volume_min", "spawn", 3, false);
+    const Json* vol_max = checker.vec_field(spawn, "volume_max", "spawn", 3, false);
+    if (checker.ok() && vol_min != nullptr && vol_max != nullptr) {
+        for (std::size_t c = 0; c < 3; ++c) {
+            if ((*vol_min)[c].get<double>() > (*vol_max)[c].get<double>()) {
+                checker.fail("spawn.volume_min[" + std::to_string(c) + "] must be <= volume_max");
+                return;
+            }
+        }
+    }
     checker.integer_field(spawn, "grid_cols", "spawn", false, 1, kMaxU32);
     checker.integer_field(spawn, "grid_rows", "spawn", false, 1, kMaxU32);
     checker.number_field(spawn, "grid_spacing", "spawn", false, SchemaChecker::above(0.0));
@@ -500,7 +538,12 @@ void validate_spawn(const Json& spawn, SchemaChecker& checker) {
                          SchemaChecker::at_least(0.0));
     checker.integer_field(spawn, "simultaneous_targets", "spawn", false, 1, kMaxU32);
     checker.number_field(spawn, "respawn_delay_s", "spawn", false, SchemaChecker::at_least(0.0));
-    checker.vec_array_field(spawn, "fixed_points", "spawn", 3);
+    const Json* fixed_pts = checker.vec_array_field(spawn, "fixed_points", "spawn", 3);
+    if (checker.ok() && pattern != nullptr && pattern->get<std::string>() == "fixed_points" &&
+        (fixed_pts == nullptr || fixed_pts->empty())) {
+        checker.fail("spawn.fixed_points must be non-empty when pattern is 'fixed_points'");
+        return;
+    }
 }
 
 void validate_scoring(const Json& scoring, SchemaChecker& checker) {
@@ -832,6 +875,7 @@ ScenarioDefinition parse_scenario_definition(const Json& root, const std::filesy
         }
         archetype.radius = field_float(target, "radius", archetype.radius);
         archetype.half_height = field_float(target, "half_height", archetype.half_height);
+        archetype.headshot_only = field_bool(target, "headshot_only", archetype.headshot_only);
         archetype.mesh_asset = field_string(target, "mesh_asset", archetype.mesh_asset);
         archetype.max_hp = field_float(target, "max_hp", archetype.max_hp);
         archetype.hp_regen_per_sec =
@@ -983,6 +1027,7 @@ struct FileRecord {
     std::uintmax_t file_size = 0;
     std::uint64_t content_hash = 0;
     std::string id;
+    std::string pending_duplicate_id;
     bool valid = false;
 };
 
@@ -1002,7 +1047,7 @@ void load_directory_all(const std::filesystem::path& dir,
     for (const std::string& name : names) {
         const std::filesystem::path path = dir / name;
         std::string bytes;
-        const Status read = read_file_bytes(path, bytes);
+        Status read = read_file_bytes(path, bytes);
         if (!read.ok()) {
             errors.push_back(Error{read.code(), read.message()});
             continue;
@@ -1031,10 +1076,12 @@ void load_directory_all(const std::filesystem::path& dir,
             errors.push_back(Error{ErrorCode::ValidationFailed, path.string() + ": duplicate " +
                                                                     std::string(kind) + " id '" +
                                                                     definition.id + "'"});
+            record.pending_duplicate_id = definition.id;
             records.emplace(name, std::move(record));
             continue;
         }
         record.id = definition.id;
+        record.pending_duplicate_id.clear();
         record.valid = true;
         definitions.emplace(definition.id, std::move(definition));
         records.emplace(name, std::move(record));
@@ -1054,17 +1101,35 @@ void poll_directory(const std::filesystem::path& dir,
         return;
     }
     const std::set<std::string> seen(names.begin(), names.end());
+    std::set<std::string> freed_ids;
+    for (auto it = records.begin(); it != records.end();) {
+        if (seen.find(it->first) == seen.end()) {
+            if (it->second.valid) {
+                definitions.erase(it->second.id);
+                freed_ids.insert(it->second.id);
+                modified_ids.push_back(it->second.id);
+            }
+            it = records.erase(it);
+        } else {
+            ++it;
+        }
+    }
+
     for (const std::string& name : names) {
         const std::filesystem::path path = dir / name;
         std::string bytes;
-        const Status read = read_file_bytes(path, bytes);
+        Status read = read_file_bytes(path, bytes);
         if (!read.ok()) {
             errors.push_back(read.message());
             continue;
         }
         const std::uint64_t hash = fnv1a64(bytes);
         const auto record_it = records.find(name);
-        if (record_it != records.end() && record_it->second.content_hash == hash) {
+        const bool retry_duplicate =
+            record_it != records.end() && !record_it->second.pending_duplicate_id.empty() &&
+            definitions.find(record_it->second.pending_duplicate_id) == definitions.end();
+        if (record_it != records.end() && record_it->second.content_hash == hash &&
+            !retry_duplicate) {
             continue;
         }
         auto parsed = parse_fn(path, bytes, hash);
@@ -1082,6 +1147,7 @@ void poll_directory(const std::filesystem::path& dir,
         }
         if (!parsed.ok()) {
             errors.push_back(parsed.error().message);
+            next.pending_duplicate_id.clear();
             records[name] = std::move(next);
             continue;
         }
@@ -1092,29 +1158,59 @@ void poll_directory(const std::filesystem::path& dir,
         if (definitions.find(new_id) != definitions.end() && !same_file_update) {
             errors.push_back(path.string() + ": duplicate " + std::string(kind) + " id '" + new_id +
                              "'");
+            next.pending_duplicate_id = new_id;
             records[name] = std::move(next);
             continue;
         }
         if (record_it != records.end() && record_it->second.valid &&
             record_it->second.id != new_id) {
             definitions.erase(record_it->second.id);
+            freed_ids.insert(record_it->second.id);
             modified_ids.push_back(record_it->second.id);
         }
         next.id = new_id;
+        next.pending_duplicate_id.clear();
         next.valid = true;
         definitions[new_id] = std::move(definition);
         records[name] = std::move(next);
         modified_ids.push_back(new_id);
     }
-    for (auto it = records.begin(); it != records.end();) {
-        if (seen.find(it->first) == seen.end()) {
-            if (it->second.valid) {
-                definitions.erase(it->second.id);
-                modified_ids.push_back(it->second.id);
+
+    // If an ID was freed mid-loop (e.g. a file changed its ID), promote any waiting duplicate file.
+    if (!freed_ids.empty()) {
+        for (const std::string& name : names) {
+            const auto record_it = records.find(name);
+            if (record_it == records.end() || record_it->second.pending_duplicate_id.empty()) {
+                continue;
             }
-            it = records.erase(it);
-        } else {
-            ++it;
+            if (definitions.find(record_it->second.pending_duplicate_id) != definitions.end()) {
+                continue;
+            }
+            const std::filesystem::path path = dir / name;
+            std::string bytes;
+            if (!read_file_bytes(path, bytes).ok()) {
+                continue;
+            }
+            const std::uint64_t hash = fnv1a64(bytes);
+            auto parsed = parse_fn(path, bytes, hash);
+            if (!parsed.ok()) {
+                continue;
+            }
+            Definition definition = std::move(parsed.value());
+            const std::string new_id = definition.id;
+            if (definitions.find(new_id) != definitions.end()) {
+                continue;
+            }
+            if (record_it->second.valid && record_it->second.id != new_id) {
+                definitions.erase(record_it->second.id);
+                modified_ids.push_back(record_it->second.id);
+            }
+            record_it->second.content_hash = hash;
+            record_it->second.id = new_id;
+            record_it->second.pending_duplicate_id.clear();
+            record_it->second.valid = true;
+            definitions[new_id] = std::move(definition);
+            modified_ids.push_back(new_id);
         }
     }
 }
@@ -1203,7 +1299,7 @@ public:
 
     Status validate_scenario_file(const std::filesystem::path& path) const override {
         std::string bytes;
-        const Status read = read_file_bytes(path, bytes);
+        Status read = read_file_bytes(path, bytes);
         if (!read.ok()) {
             return read;
         }

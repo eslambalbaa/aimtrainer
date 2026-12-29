@@ -7,6 +7,7 @@
 #include <cstdint>
 #include <filesystem>
 #include <fstream>
+#include <limits>
 #include <sstream>
 #include <string>
 #include <string_view>
@@ -225,4 +226,27 @@ TEST_CASE("stats store exports RFC4180-escaped CSV") {
     CHECK(csv.find("\"Line\nBreak\"") != std::string::npos);
     CHECK(csv.find(",Switching,42.5,75,") != std::string::npos);
     CHECK(csv.find(",true\n") != std::string::npos);
+}
+
+TEST_CASE("stats store rejects invalid, non-finite, and inconsistent run summaries") {
+    const std::filesystem::path dir = fresh_dir("validation");
+    std::unique_ptr<aim::IStatsStore> store = aim::create_stats_store();
+    REQUIRE(store->initialize(dir).ok());
+
+    aim::RunSummary nan_score = make_run("gridshot", 10ULL, 100.0, 50.0f, 100.0f, 1);
+    nan_score.final_score = std::numeric_limits<double>::quiet_NaN();
+    CHECK(store->record_run(nan_score).code() == aim::ErrorCode::ValidationFailed);
+
+    aim::RunSummary neg_score = make_run("gridshot", 11ULL, -5.0, 50.0f, 100.0f, 1);
+    CHECK(store->record_run(neg_score).code() == aim::ErrorCode::ValidationFailed);
+
+    aim::RunSummary bad_hits = make_run("gridshot", 12ULL, 100.0, 50.0f, 100.0f, 1);
+    bad_hits.shots_fired = 5;
+    bad_hits.shots_hit = 10;
+    CHECK(store->record_run(bad_hits).code() == aim::ErrorCode::ValidationFailed);
+
+    aim::RunSummary empty_id = make_run("", 13ULL, 100.0, 50.0f, 100.0f, 1);
+    CHECK(store->record_run(empty_id).code() == aim::ErrorCode::ValidationFailed);
+
+    CHECK(store->query_recent_runs().empty());
 }

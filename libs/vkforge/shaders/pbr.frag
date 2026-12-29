@@ -220,7 +220,10 @@ void main() {
         }
     }
 
-    float ao = is_entity ? 1.0 : room_contact_ao(in_world_pos, n);
+    float fog_strength = clamp(u_frame.ground_ambient_fog.w, 0.0, 0.85);
+    // Apply indoor room seam AO only to enclosed arenas (never to viewmodels or open-sky maps).
+    float indoor_ao_weight = smoothstep(0.11, 0.22, fog_strength);
+    float ao = is_entity ? 1.0 : mix(1.0, room_contact_ao(in_world_pos, n), indoor_ao_weight);
     float hemi = n.y * 0.5 + 0.5;
     vec3 ambient_irrad =
         mix(u_frame.ground_ambient_fog.rgb, u_frame.sky_ambient_encode_srgb.rgb, hemi) * ao;
@@ -251,7 +254,6 @@ void main() {
 
     vec3 hdr = diffuse_amb + spec_amb + lo + emissive;
 
-    float fog_strength = clamp(u_frame.ground_ambient_fog.w, 0.0, 0.85);
     if (!is_entity && fog_strength > 0.001) {
         float fog_t = smoothstep(9.0, 38.0, cam_dist) * fog_strength;
         vec3 fog_color =

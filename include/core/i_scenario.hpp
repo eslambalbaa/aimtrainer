@@ -36,6 +36,7 @@ struct TargetArchetype {
     HitShapeType shape = HitShapeType::Sphere;
     float radius = 0.35f;
     float half_height = 0.45f;
+    bool headshot_only = false;
     std::string mesh_asset;
     float max_hp = 1.0f;
     float hp_regen_per_sec = 0.0f;

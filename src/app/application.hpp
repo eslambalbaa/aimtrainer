@@ -67,11 +67,12 @@ private:
 
     void pause_run();
     void resume_from_pause();
-    void select_and_start_scenario(std::string_view scenario_id, bool start_immediately);
+    bool select_and_start_scenario(std::string_view scenario_id, bool start_immediately);
     void start_playlist(std::string_view playlist_id);
     void advance_playlist();
     void handle_ui_actions(const std::vector<UiAction>& actions);
-    void apply_updated_config(const AppConfig& next_cfg);
+    void apply_updated_config(const AppConfig& next_cfg, bool save_immediately = false);
+    void flush_config_to_disk();
     void poll_hot_reload(float dt_seconds);
     void push_toast(std::string message);
 
@@ -118,6 +119,11 @@ private:
     float hot_reload_accum_s_ = 0.0f;
     float hitmarker_alpha_ = 0.0f;
     bool hitmarker_kill_ = false;
+    bool config_dirty_ = false;
+    float config_save_delay_s_ = 0.0f;
+    std::optional<std::string> cli_original_arena_;
+    std::optional<std::string> cli_original_weapon_;
+    std::optional<bool> cli_original_vm_enabled_;
 
     // First-person weapon viewmodel dynamics.
     float elapsed_s_ = 0.0f;

@@ -5,6 +5,8 @@
 #include <algorithm>
 #include <cmath>
 #include <fstream>
+#include <limits>
+#include <stdexcept>
 #include <string>
 #include <system_error>
 
@@ -108,6 +110,83 @@ void sanitize_color(math::vec4& c, const math::vec4& fallback) noexcept {
     c.w = sanitize_finite(c.w, fallback.w, 0.0f, 1.0f);
 }
 
+void read_u32_opt(const Json& obj, const char* key, std::uint32_t& target) {
+    if (!obj.contains(key) || obj[key].is_null()) {
+        return;
+    }
+    const Json& val = obj[key];
+    if (!val.is_number_integer() && !val.is_number_unsigned()) {
+        throw std::runtime_error(std::string("field '") + key + "' must be an integer");
+    }
+    if (val.is_number_unsigned()) {
+        const std::uint64_t u = val.get<std::uint64_t>();
+        target = u > static_cast<std::uint64_t>(std::numeric_limits<std::uint32_t>::max())
+                     ? std::numeric_limits<std::uint32_t>::max()
+                     : static_cast<std::uint32_t>(u);
+    } else {
+        const std::int64_t s = val.get<std::int64_t>();
+        target = s < 0 ? 0u : static_cast<std::uint32_t>(s);
+    }
+}
+
+void sanitize_app_config(AppConfig& out_config) noexcept {
+    const AppConfig defaults;
+    out_config.aim.cm_per_360 =
+        sanitize_finite(out_config.aim.cm_per_360, defaults.aim.cm_per_360, 1.0f, 300.0f);
+    out_config.aim.mouse_dpi =
+        sanitize_finite(out_config.aim.mouse_dpi, defaults.aim.mouse_dpi, 50.0f, 64000.0f);
+    out_config.aim.fov_degrees =
+        sanitize_finite(out_config.aim.fov_degrees, defaults.aim.fov_degrees, 20.0f, 160.0f);
+    out_config.crosshair.size_px =
+        sanitize_finite(out_config.crosshair.size_px, defaults.crosshair.size_px, 1.0f, 64.0f);
+    out_config.crosshair.thickness_px = sanitize_finite(
+        out_config.crosshair.thickness_px, defaults.crosshair.thickness_px, 1.0f, 16.0f);
+    out_config.crosshair.gap_px =
+        sanitize_finite(out_config.crosshair.gap_px, defaults.crosshair.gap_px, 0.0f, 64.0f);
+    out_config.crosshair.outline_px =
+        sanitize_finite(out_config.crosshair.outline_px, defaults.crosshair.outline_px, 0.0f, 8.0f);
+    sanitize_color(out_config.crosshair.color, defaults.crosshair.color);
+    sanitize_color(out_config.crosshair.outline_color, defaults.crosshair.outline_color);
+    sanitize_color(out_config.crosshair.hitmarker_color, defaults.crosshair.hitmarker_color);
+    sanitize_color(out_config.crosshair.kill_hitmarker_color,
+                   defaults.crosshair.kill_hitmarker_color);
+    out_config.audio.master_volume =
+        sanitize_finite(out_config.audio.master_volume, defaults.audio.master_volume, 0.0f, 2.0f);
+    out_config.audio.hit_volume =
+        sanitize_finite(out_config.audio.hit_volume, defaults.audio.hit_volume, 0.0f, 2.0f);
+    out_config.audio.kill_volume =
+        sanitize_finite(out_config.audio.kill_volume, defaults.audio.kill_volume, 0.0f, 2.0f);
+    out_config.audio.miss_volume =
+        sanitize_finite(out_config.audio.miss_volume, defaults.audio.miss_volume, 0.0f, 2.0f);
+    out_config.audio.ui_volume =
+        sanitize_finite(out_config.audio.ui_volume, defaults.audio.ui_volume, 0.0f, 2.0f);
+    out_config.video.width = std::clamp(out_config.video.width, 640u, 7680u);
+    out_config.video.height = std::clamp(out_config.video.height, 480u, 4320u);
+    if (out_config.video.max_fps > 0u) {
+        out_config.video.max_fps = std::clamp(out_config.video.max_fps, 30u, 2000u);
+    }
+    out_config.video.viewmodel_fov_deg = sanitize_finite(
+        out_config.video.viewmodel_fov_deg, defaults.video.viewmodel_fov_deg, 45.0f, 90.0f);
+    if (out_config.video.viewmodel_weapon != "rifle" &&
+        out_config.video.viewmodel_weapon != "pistol" &&
+        out_config.video.viewmodel_weapon != "minimal") {
+        out_config.video.viewmodel_weapon = defaults.video.viewmodel_weapon;
+    }
+    if (out_config.video.selected_arena != "auto" &&
+        out_config.video.selected_arena != "shooting_range" &&
+        out_config.video.selected_arena != "desert_courtyard" &&
+        out_config.video.selected_arena != "sky_colosseum" &&
+        out_config.video.selected_arena != "warehouse" &&
+        out_config.video.selected_arena != "cyber_lab" &&
+        out_config.video.selected_arena != "minimal") {
+        out_config.video.selected_arena = defaults.video.selected_arena;
+    }
+    if (out_config.video.msaa_samples != 1u && out_config.video.msaa_samples != 2u &&
+        out_config.video.msaa_samples != 4u && out_config.video.msaa_samples != 8u) {
+        out_config.video.msaa_samples = defaults.video.msaa_samples;
+    }
+}
+
 template <typename T> void read_opt(const Json& obj, const char* key, T& target) {
     if (obj.contains(key) && !obj[key].is_null()) {
         target = obj[key].get<T>();
@@ -172,15 +251,15 @@ Status load_app_config(const std::filesystem::path& path, AppConfig& out_config)
 
         if (root.contains("video") && root["video"].is_object()) {
             const Json& v = root["video"];
-            read_opt(v, "width", out_config.video.width);
-            read_opt(v, "height", out_config.video.height);
+            read_u32_opt(v, "width", out_config.video.width);
+            read_u32_opt(v, "height", out_config.video.height);
             read_opt(v, "borderless_fullscreen", out_config.video.borderless_fullscreen);
             if (v.contains("present_mode") && v["present_mode"].is_string()) {
                 out_config.video.present_mode =
                     present_mode_from_string(v["present_mode"].get<std::string>());
             }
-            read_opt(v, "max_fps", out_config.video.max_fps);
-            read_opt(v, "msaa_samples", out_config.video.msaa_samples);
+            read_u32_opt(v, "max_fps", out_config.video.max_fps);
+            read_u32_opt(v, "msaa_samples", out_config.video.msaa_samples);
             read_opt(v, "show_fps_overlay", out_config.video.show_fps_overlay);
             read_opt(v, "show_frametime_graph", out_config.video.show_frametime_graph);
             read_opt(v, "viewmodel_enabled", out_config.video.viewmodel_enabled);
@@ -215,63 +294,13 @@ Status load_app_config(const std::filesystem::path& path, AppConfig& out_config)
                              "Invalid config field type: " + std::string(ex.what()));
     }
 
-    const AppConfig defaults;
-    out_config.aim.cm_per_360 =
-        sanitize_finite(out_config.aim.cm_per_360, defaults.aim.cm_per_360, 1.0f, 300.0f);
-    out_config.aim.mouse_dpi =
-        sanitize_finite(out_config.aim.mouse_dpi, defaults.aim.mouse_dpi, 50.0f, 64000.0f);
-    out_config.aim.fov_degrees =
-        sanitize_finite(out_config.aim.fov_degrees, defaults.aim.fov_degrees, 20.0f, 160.0f);
-    out_config.crosshair.size_px =
-        sanitize_finite(out_config.crosshair.size_px, defaults.crosshair.size_px, 1.0f, 64.0f);
-    out_config.crosshair.thickness_px = sanitize_finite(
-        out_config.crosshair.thickness_px, defaults.crosshair.thickness_px, 1.0f, 16.0f);
-    out_config.crosshair.gap_px =
-        sanitize_finite(out_config.crosshair.gap_px, defaults.crosshair.gap_px, 0.0f, 64.0f);
-    out_config.crosshair.outline_px =
-        sanitize_finite(out_config.crosshair.outline_px, defaults.crosshair.outline_px, 0.0f, 8.0f);
-    sanitize_color(out_config.crosshair.color, defaults.crosshair.color);
-    sanitize_color(out_config.crosshair.outline_color, defaults.crosshair.outline_color);
-    sanitize_color(out_config.crosshair.hitmarker_color, defaults.crosshair.hitmarker_color);
-    sanitize_color(out_config.crosshair.kill_hitmarker_color,
-                   defaults.crosshair.kill_hitmarker_color);
-    out_config.audio.master_volume =
-        sanitize_finite(out_config.audio.master_volume, defaults.audio.master_volume, 0.0f, 2.0f);
-    out_config.audio.hit_volume =
-        sanitize_finite(out_config.audio.hit_volume, defaults.audio.hit_volume, 0.0f, 2.0f);
-    out_config.audio.kill_volume =
-        sanitize_finite(out_config.audio.kill_volume, defaults.audio.kill_volume, 0.0f, 2.0f);
-    out_config.audio.miss_volume =
-        sanitize_finite(out_config.audio.miss_volume, defaults.audio.miss_volume, 0.0f, 2.0f);
-    out_config.audio.ui_volume =
-        sanitize_finite(out_config.audio.ui_volume, defaults.audio.ui_volume, 0.0f, 2.0f);
-    out_config.video.width = std::clamp(out_config.video.width, 640u, 7680u);
-    out_config.video.height = std::clamp(out_config.video.height, 480u, 4320u);
-    out_config.video.viewmodel_fov_deg =
-        sanitize_finite(out_config.video.viewmodel_fov_deg, defaults.video.viewmodel_fov_deg,
-                        45.0f, 90.0f);
-    if (out_config.video.viewmodel_weapon != "rifle" &&
-        out_config.video.viewmodel_weapon != "pistol" &&
-        out_config.video.viewmodel_weapon != "minimal") {
-        out_config.video.viewmodel_weapon = defaults.video.viewmodel_weapon;
-    }
-    if (out_config.video.selected_arena != "auto" &&
-        out_config.video.selected_arena != "shooting_range" &&
-        out_config.video.selected_arena != "desert_courtyard" &&
-        out_config.video.selected_arena != "sky_colosseum" &&
-        out_config.video.selected_arena != "warehouse" &&
-        out_config.video.selected_arena != "cyber_lab" &&
-        out_config.video.selected_arena != "minimal") {
-        out_config.video.selected_arena = defaults.video.selected_arena;
-    }
-    if (out_config.video.msaa_samples != 1u && out_config.video.msaa_samples != 2u &&
-        out_config.video.msaa_samples != 4u && out_config.video.msaa_samples != 8u) {
-        out_config.video.msaa_samples = defaults.video.msaa_samples;
-    }
+    sanitize_app_config(out_config);
     return Status::ok_status();
 }
 
-Status save_app_config(const std::filesystem::path& path, const AppConfig& config) {
+Status save_app_config(const std::filesystem::path& path, const AppConfig& input_config) {
+    AppConfig config = input_config;
+    sanitize_app_config(config);
     std::error_code ec;
     if (path.has_parent_path()) {
         std::filesystem::create_directories(path.parent_path(), ec);

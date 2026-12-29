@@ -154,6 +154,7 @@ struct MaterialData {
     float metallic_factor = 0.0f;
     float roughness_factor = 0.55f;
     bool procedural_grid = false;
+    bool double_sided = false;
 };
 
 struct DirectionalLight {

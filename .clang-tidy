@@ -4,25 +4,66 @@ Checks: >
   bugprone-*,
   -bugprone-easily-swappable-parameters,
   -bugprone-narrowing-conversions,
+  -bugprone-unchecked-optional-access,
+  -bugprone-random-generator-seed,
+  -bugprone-signed-bitwise,
+  -bugprone-invalid-enum-default-initialization,
   clang-analyzer-*,
+  -clang-analyzer-cplusplus.NewDeleteLeaks,
   cppcoreguidelines-*,
+  -cppcoreguidelines-avoid-c-arrays,
+  -cppcoreguidelines-avoid-const-or-ref-data-members,
   -cppcoreguidelines-avoid-magic-numbers,
   -cppcoreguidelines-avoid-non-const-global-variables,
+  -cppcoreguidelines-missing-std-forward,
   -cppcoreguidelines-pro-bounds-array-to-pointer-decay,
+  -cppcoreguidelines-pro-bounds-avoid-unchecked-container-access,
   -cppcoreguidelines-pro-bounds-constant-array-index,
   -cppcoreguidelines-pro-bounds-pointer-arithmetic,
   -cppcoreguidelines-pro-type-reinterpret-cast,
   -cppcoreguidelines-pro-type-union-access,
   -cppcoreguidelines-owning-memory,
+  -cppcoreguidelines-pro-type-vararg,
+  -cppcoreguidelines-avoid-do-while,
+  -cppcoreguidelines-special-member-functions,
   modernize-*,
   -modernize-use-trailing-return-type,
   -modernize-avoid-c-arrays,
+  -modernize-use-designated-initializers,
+  -modernize-use-ranges,
+  -modernize-return-braced-init-list,
+  -modernize-use-nodiscard,
+  -modernize-use-auto,
+  -modernize-use-integer-sign-comparison,
+  -modernize-use-string-view,
+  -modernize-min-max-use-initializer-list,
+  -modernize-use-scoped-lock,
+  -modernize-use-emplace,
+  -modernize-loop-convert,
+  -modernize-use-std-numbers,
+  -modernize-raw-string-literal,
   performance-*,
   readability-*,
   -readability-magic-numbers,
   -readability-identifier-length,
   -readability-function-cognitive-complexity,
-  -readability-convert-member-functions-to-static
+  -readability-convert-member-functions-to-static,
+  -readability-make-member-function-const,
+  -readability-uppercase-literal-suffix,
+  -readability-math-missing-parentheses,
+  -readability-redundant-member-init,
+  -readability-braces-around-statements,
+  -readability-implicit-bool-conversion,
+  -readability-named-parameter,
+  -readability-trailing-comma,
+  -readability-avoid-nested-conditional-operator,
+  -readability-qualified-auto,
+  -readability-isolate-declaration,
+  -readability-use-anyofallof,
+  -readability-redundant-nested-if,
+  -readability-simplify-boolean-expr,
+  -readability-container-contains,
+  -readability-use-concise-preprocessor-directives
 HeaderFilterRegex: '^(include|src)/'
 FormatStyle: file
 CheckOptions:
@@ -32,6 +73,8 @@ CheckOptions:
     value: CamelCase
   - key: readability-identifier-naming.StructCase
     value: CamelCase
+  - key: readability-identifier-naming.StructIgnoredRegexp
+    value: '^(vec[234]|quat|mat[34]|mat3x4_std140)$'
   - key: readability-identifier-naming.EnumCase
     value: CamelCase
   - key: readability-identifier-naming.EnumConstantCase

@@ -33,6 +33,33 @@ bool should_tint_material(const MaterialData& mat) noexcept {
     return true;
 }
 
+bool is_valid_arena_id(std::string_view arena_id) noexcept {
+    return arena_id == "auto" || arena_id == "shooting_range" || arena_id == "desert_courtyard" ||
+           arena_id == "sky_colosseum" || arena_id == "warehouse" || arena_id == "cyber_lab" ||
+           arena_id == "minimal";
+}
+
+bool is_valid_weapon_id(std::string_view weapon_id) noexcept {
+    return weapon_id == "rifle" || weapon_id == "pistol" || weapon_id == "minimal";
+}
+
+std::filesystem::path resolve_config_dir(const std::filesystem::path& root,
+                                         const std::string& configured,
+                                         const std::filesystem::path& fallback) {
+    if (configured.empty()) {
+        return fallback;
+    }
+    std::filesystem::path p(configured);
+    if (p.is_relative()) {
+        p = root / p;
+    }
+    std::error_code ec;
+    if (std::filesystem::exists(p, ec)) {
+        return p;
+    }
+    return fallback;
+}
+
 std::string_view arena_asset_filename(std::string_view arena_id) noexcept {
     if (arena_id == "desert_courtyard") {
         return "arena_desert_courtyard.glb";
@@ -93,19 +120,41 @@ Status Application::initialize(const RuntimePaths& paths, const LaunchOptions& o
         push_toast("Config parse warning: using defaults");
     }
 
+    paths_.scenarios_dir =
+        resolve_config_dir(paths_.workspace_root, config_.scenarios_dir, paths_.scenarios_dir);
+    paths_.playlists_dir =
+        resolve_config_dir(paths_.workspace_root, config_.playlists_dir, paths_.playlists_dir);
+    paths_.assets_dir =
+        resolve_config_dir(paths_.workspace_root, config_.assets_dir, paths_.assets_dir);
+    if (!config_.stats_dir.empty()) {
+        std::filesystem::path stats_p(config_.stats_dir);
+        paths_.stats_dir = stats_p.is_relative() ? (paths_.workspace_root / stats_p) : stats_p;
+    }
+
     if (!options_.initial_arena.empty()) {
-        config_.video.selected_arena = options_.initial_arena;
+        if (is_valid_arena_id(options_.initial_arena)) {
+            cli_original_arena_ = config_.video.selected_arena;
+            config_.video.selected_arena = options_.initial_arena;
+        } else {
+            push_toast("Invalid --arena '" + options_.initial_arena + "', using config default");
+        }
     }
     if (!options_.initial_weapon.empty()) {
         if (options_.initial_weapon == "none" || options_.initial_weapon == "off") {
+            cli_original_vm_enabled_ = config_.video.viewmodel_enabled;
             config_.video.viewmodel_enabled = false;
-        } else {
+        } else if (is_valid_weapon_id(options_.initial_weapon)) {
+            cli_original_vm_enabled_ = config_.video.viewmodel_enabled;
+            cli_original_weapon_ = config_.video.viewmodel_weapon;
             config_.video.viewmodel_enabled = true;
             config_.video.viewmodel_weapon = options_.initial_weapon;
+        } else {
+            push_toast("Invalid --weapon '" + options_.initial_weapon + "', using config default");
         }
     }
 
     platform_ = create_platform();
+    platform_->set_raw_mouse_input(config_.aim.raw_mouse_input);
     WindowDesc win_desc;
     win_desc.title = "aimtrainer";
     win_desc.width = config_.video.width;
@@ -264,8 +313,8 @@ void Application::ensure_arena_loaded(std::string_view arena_id) {
         auto loaded = asset_loader_->load_glb(glb_path);
         if (loaded.ok()) {
             for (MaterialData& m : loaded.value().materials) {
-                if ((key == "minimal" || key == "cyber_lab") &&
-                    (m.name == "ArenaWallMat" || m.name == "ArenaFloorMat")) {
+                if ((key == "minimal" && (m.name == "ArenaWallMat" || m.name == "ArenaFloorMat")) ||
+                    (key == "cyber_lab" && m.name == "ArenaFloorMat")) {
                     m.procedural_grid = true;
                 }
             }
@@ -512,17 +561,17 @@ void Application::resume_from_pause() {
     suppress_next_fire_ = true;
 }
 
-void Application::select_and_start_scenario(std::string_view scenario_id, bool start_immediately) {
+bool Application::select_and_start_scenario(std::string_view scenario_id, bool start_immediately) {
     auto found = scenario_repo_->find_scenario(scenario_id);
     if (!found.ok()) {
-        push_toast("Scenario not found: " + std::string(scenario_id));
-        return;
+        push_toast("Error: Scenario not found: " + std::string(scenario_id));
+        return false;
     }
     ensure_scenario_mesh_assets(found.value());
     ensure_arena_loaded(resolve_arena_id(&found.value()));
     if (Status st = simulation_->load_scenario(found.value(), config_.aim, 0); !st.ok()) {
-        push_toast("Failed to load scenario: " + st.message());
-        return;
+        push_toast("Error: Failed to load scenario: " + st.message());
+        return false;
     }
     if (start_immediately) {
         simulation_->start_run();
@@ -533,12 +582,13 @@ void Application::select_and_start_scenario(std::string_view scenario_id, bool s
         resume_grace_frames_ = 6;
         suppress_next_fire_ = true;
     }
+    return true;
 }
 
 void Application::start_playlist(std::string_view playlist_id) {
     auto found = scenario_repo_->find_playlist(playlist_id);
     if (!found.ok() || found.value().entries.empty()) {
-        push_toast("Playlist unavailable: " + std::string(playlist_id));
+        push_toast("Error: Playlist unavailable: " + std::string(playlist_id));
         return;
     }
     active_playlist_ = found.value();
@@ -551,7 +601,11 @@ void Application::start_playlist(std::string_view playlist_id) {
     playlist_state_.current_repeat = 0;
     playlist_state_.total_repeats = std::max(1u, active_playlist_->entries[0].play_count);
 
-    select_and_start_scenario(active_playlist_->entries[0].scenario_id, true);
+    if (!select_and_start_scenario(active_playlist_->entries[0].scenario_id, true)) {
+        playlist_state_.active = false;
+        active_playlist_.reset();
+        screen_ = UiScreen::ScenarioBrowser;
+    }
 }
 
 void Application::advance_playlist() {
@@ -576,19 +630,47 @@ void Application::advance_playlist() {
     }
 
     const std::string& next_id = active_playlist_->entries[playlist_state_.entry_index].scenario_id;
-    select_and_start_scenario(next_id, true);
+    if (!select_and_start_scenario(next_id, true)) {
+        playlist_state_.active = false;
+        active_playlist_.reset();
+        screen_ = UiScreen::ScenarioBrowser;
+    }
 }
 
-void Application::apply_updated_config(const AppConfig& next_cfg) {
+void Application::apply_updated_config(const AppConfig& next_cfg, bool save_immediately) {
     const bool present_changed = next_cfg.video.present_mode != config_.video.present_mode;
     const bool fs_changed =
         next_cfg.video.borderless_fullscreen != config_.video.borderless_fullscreen;
     const bool arena_changed = next_cfg.video.selected_arena != config_.video.selected_arena;
+    const bool raw_mouse_changed = next_cfg.aim.raw_mouse_input != config_.aim.raw_mouse_input;
+    const bool audio_assets_changed =
+        next_cfg.audio.hit_sound_asset != config_.audio.hit_sound_asset ||
+        next_cfg.audio.kill_sound_asset != config_.audio.kill_sound_asset ||
+        next_cfg.audio.miss_sound_asset != config_.audio.miss_sound_asset ||
+        next_cfg.audio.countdown_sound_asset != config_.audio.countdown_sound_asset ||
+        next_cfg.audio.ui_click_sound_asset != config_.audio.ui_click_sound_asset;
+
+    // If the user explicitly changed arena/weapon in UI, clear any temporary CLI override lock.
+    if (arena_changed) {
+        cli_original_arena_.reset();
+    }
+    if (next_cfg.video.viewmodel_weapon != config_.video.viewmodel_weapon) {
+        cli_original_weapon_.reset();
+    }
+    if (next_cfg.video.viewmodel_enabled != config_.video.viewmodel_enabled) {
+        cli_original_vm_enabled_.reset();
+    }
 
     config_ = next_cfg;
     simulation_->update_aim_config(config_.aim);
+    if (raw_mouse_changed && platform_) {
+        platform_->set_raw_mouse_input(config_.aim.raw_mouse_input);
+    }
     if (audio_) {
         audio_->apply_config(config_.audio);
+        if (audio_assets_changed) {
+            bind_audio_cues();
+        }
     }
     if (present_changed) {
         (void)renderer_->set_present_mode(config_.video.present_mode);
@@ -599,7 +681,31 @@ void Application::apply_updated_config(const AppConfig& next_cfg) {
     if (arena_changed) {
         ensure_arena_loaded(resolve_arena_id(simulation_->active_scenario()));
     }
-    (void)save_app_config(paths_.config_path, config_);
+    config_dirty_ = true;
+    if (save_immediately) {
+        flush_config_to_disk();
+    } else {
+        config_save_delay_s_ = 0.45f;
+    }
+}
+
+void Application::flush_config_to_disk() {
+    if (!config_dirty_) {
+        return;
+    }
+    AppConfig to_save = config_;
+    if (cli_original_arena_.has_value()) {
+        to_save.video.selected_arena = *cli_original_arena_;
+    }
+    if (cli_original_weapon_.has_value()) {
+        to_save.video.viewmodel_weapon = *cli_original_weapon_;
+    }
+    if (cli_original_vm_enabled_.has_value()) {
+        to_save.video.viewmodel_enabled = *cli_original_vm_enabled_;
+    }
+    (void)save_app_config(paths_.config_path, to_save);
+    config_dirty_ = false;
+    config_save_delay_s_ = 0.0f;
 }
 
 void Application::handle_ui_actions(const std::vector<UiAction>& actions) {
@@ -655,7 +761,10 @@ void Application::handle_ui_actions(const std::vector<UiAction>& actions) {
             break;
         case UiAction::Type::UpdateConfig:
             if (act.updated_config.has_value()) {
-                apply_updated_config(*act.updated_config);
+                apply_updated_config(*act.updated_config, act.force_save_config);
+                if (act.force_save_config) {
+                    push_toast("Settings saved");
+                }
             }
             break;
         case UiAction::Type::ExportStatsCsv: {
@@ -698,11 +807,36 @@ void Application::poll_hot_reload(float dt_seconds) {
         const RunPhase phase = simulation_->metrics().phase;
         if (active != nullptr && active->id == sid &&
             (phase == RunPhase::Idle || phase == RunPhase::Paused)) {
-            select_and_start_scenario(sid, false);
+            if (select_and_start_scenario(sid, false)) {
+                if (phase == RunPhase::Paused) {
+                    // Re-enter a resumable Paused state so Resume never stalls in Idle.
+                    simulation_->start_run();
+                    simulation_->set_paused(true);
+                }
+            } else if (phase == RunPhase::Paused) {
+                screen_ = UiScreen::ScenarioBrowser;
+            }
         }
     }
     for (const std::string& pid : ev.modified_playlist_ids) {
         push_toast("Hot-reloaded playlist: " + pid);
+        if (active_playlist_.has_value() && active_playlist_->id == pid) {
+            auto refreshed = scenario_repo_->find_playlist(pid);
+            if (refreshed.ok() && !refreshed.value().entries.empty()) {
+                active_playlist_ = refreshed.value();
+                playlist_state_.playlist_name = active_playlist_->name;
+                playlist_state_.total_entries = active_playlist_->entries.size();
+                if (playlist_state_.entry_index >= active_playlist_->entries.size()) {
+                    playlist_state_.entry_index = active_playlist_->entries.size() - 1u;
+                    playlist_state_.current_repeat = 0;
+                }
+                playlist_state_.total_repeats =
+                    std::max(1u, active_playlist_->entries[playlist_state_.entry_index].play_count);
+            } else {
+                active_playlist_.reset();
+                playlist_state_.active = false;
+            }
+        }
     }
 }
 
@@ -760,8 +894,10 @@ SceneFrame Application::build_scene_frame() const {
         if (t.shape == HitShapeType::Capsule) {
             const float vertical = std::max(0.1f, t.half_height + t.radius);
             if (is_textured_humanoid) {
-                // Keep natural human proportions on realistic soldier models.
-                visual_scale = {vertical, vertical, vertical};
+                // Match horizontal shoulder silhouette to capsule hitbox radius while keeping
+                // vertical height exact (target_bot.glb local half-width is 0.492).
+                const float radial = std::max(0.05f, t.radius) / 0.492f;
+                visual_scale = {radial, vertical, radial};
             } else {
                 const float radial = std::max(0.05f, t.radius) / 0.42f;
                 visual_scale = {radial, vertical, radial};
@@ -810,7 +946,7 @@ SceneFrame Application::build_scene_frame() const {
             const float idle_bob_x = std::sin(elapsed_s_ * 1.85f) * 0.0022f;
             const float idle_bob_y = std::cos(elapsed_s_ * 3.70f) * 0.0018f;
 
-            const float right_off = is_pistol ? 0.18f : (is_rifle ? 0.22f : 0.22f);
+            const float right_off = is_pistol ? 0.18f : 0.22f;
             const float down_off = is_pistol ? 0.16f : (is_rifle ? 0.19f : 0.20f);
             const float fwd_off = is_pistol ? 0.36f : (is_rifle ? 0.48f : 0.42f);
             const float vm_scale = is_pistol ? 1.00f : (is_rifle ? 0.86f : 1.0f);
@@ -826,10 +962,12 @@ SceneFrame Application::build_scene_frame() const {
 
             // Slight natural inward cant + recoil pitch + sway + reload roll.
             const math::quat local_rot = math::quat::from_euler_yxz(
-                0.035f - vm_sway_x_ * 1.2f, recoil_pitch - vm_sway_y_ * 1.2f - vm_reload_tilt_ * 0.35f,
+                0.035f - vm_sway_x_ * 1.2f,
+                recoil_pitch - vm_sway_y_ * 1.2f - vm_reload_tilt_ * 0.35f,
                 -vm_reload_tilt_ * 0.42f - vm_sway_x_ * 1.8f);
             const math::quat vm_rot = cam.orientation() * local_rot;
-            const math::mat4 vm_mat = math::mat4::trs(vm_pos, vm_rot, {vm_scale, vm_scale, vm_scale});
+            const math::mat4 vm_mat =
+                math::mat4::trs(vm_pos, vm_rot, {vm_scale, vm_scale, vm_scale});
 
             for (const UploadedModelPart& part : *vm_parts) {
                 RenderInstance inst;
@@ -880,7 +1018,8 @@ int Application::run() {
     while (running_) {
         const std::uint64_t now_ns = platform_->now_ns();
         const std::uint64_t delta_ns = now_ns >= prev_ns ? (now_ns - prev_ns) : 0ull;
-        const double dt_s = std::clamp(static_cast<double>(delta_ns) * 1.0e-9, 0.0, 0.1);
+        const double raw_dt_s = static_cast<double>(delta_ns) * 1.0e-9;
+        const double dt_s = std::clamp(raw_dt_s, 0.0, 0.1);
         prev_ns = now_ns;
         elapsed_s_ += static_cast<float>(dt_s);
 
@@ -890,8 +1029,8 @@ int Application::run() {
             now_ns >= start_ns ? static_cast<double>(now_ns - start_ns) * 1.0e-9 : 0.0;
         timing.frame_index = frame_index;
         timing.timestamp_ns = now_ns;
-        timing.frame_time_ms = static_cast<float>(dt_s * 1000.0);
-        timing.fps_instant = dt_s > 1.0e-6 ? static_cast<float>(1.0 / dt_s) : 0.0f;
+        timing.frame_time_ms = static_cast<float>(raw_dt_s * 1000.0);
+        timing.fps_instant = raw_dt_s > 1.0e-6 ? static_cast<float>(1.0 / raw_dt_s) : 0.0f;
 
         if (!platform_->poll_events(input)) {
             running_ = false;
@@ -913,18 +1052,28 @@ int Application::run() {
 
         poll_hot_reload(static_cast<float>(dt_s));
 
-        if (input.was_key_pressed(Key::F11)) {
+        if (config_dirty_) {
+            config_save_delay_s_ -= static_cast<float>(dt_s);
+            if (config_save_delay_s_ <= 0.0f) {
+                flush_config_to_disk();
+            }
+        }
+
+        const bool ui_captures_kb =
+            (screen_ != UiScreen::InGameHud) && ui_ && ui_->wants_keyboard_capture();
+
+        if (!ui_captures_kb && input.was_key_pressed(Key::F11)) {
             AppConfig toggled = config_;
             toggled.video.borderless_fullscreen = !toggled.video.borderless_fullscreen;
-            apply_updated_config(toggled);
+            apply_updated_config(toggled, true);
         }
 
         // Quick hotkey (V) to show/hide weapon viewmodel anytime during gameplay or pause.
-        if (input.was_key_pressed(Key::V) &&
+        if (!ui_captures_kb && input.was_key_pressed(Key::V) &&
             (screen_ == UiScreen::InGameHud || screen_ == UiScreen::PauseOverlay)) {
             AppConfig toggled = config_;
             toggled.video.viewmodel_enabled = !toggled.video.viewmodel_enabled;
-            apply_updated_config(toggled);
+            apply_updated_config(toggled, true);
             push_toast(toggled.video.viewmodel_enabled ? "Weapon Viewmodel: ON"
                                                        : "Weapon Viewmodel: OFF");
         }
@@ -950,21 +1099,24 @@ int Application::run() {
             }
         }
 
-        if (input.was_key_pressed(Key::R) &&
+        if (!ui_captures_kb && input.was_key_pressed(Key::R) &&
             (screen_ == UiScreen::InGameHud || screen_ == UiScreen::PauseOverlay)) {
             const ScenarioDefinition* active = simulation_->active_scenario();
-            const bool manual_reload_only =
-                (screen_ == UiScreen::InGameHud && active != nullptr &&
-                 active->weapon.magazine_size > 0u);
+            const bool manual_reload_only = (screen_ == UiScreen::InGameHud && active != nullptr &&
+                                             active->weapon.magazine_size > 0u);
             if (!manual_reload_only) {
                 simulation_->restart_run();
                 screen_ = UiScreen::InGameHud;
+                if (platform_) {
+                    platform_->focus_window();
+                }
                 resume_grace_frames_ = 6;
+                suppress_next_fire_ = true;
             }
         }
 
-        const bool want_relative =
-            (screen_ == UiScreen::InGameHud && (platform_->is_focused() || resume_grace_frames_ > 0u));
+        const bool want_relative = (screen_ == UiScreen::InGameHud &&
+                                    (platform_->is_focused() || resume_grace_frames_ > 0u));
         if (want_relative != relative_mouse_active_) {
             if (platform_->set_relative_mouse_mode(want_relative).ok()) {
                 relative_mouse_active_ = want_relative;
@@ -1003,17 +1155,19 @@ int Application::run() {
             audio_->handle_sim_events(sim_events);
         }
 
-        hitmarker_alpha_ =
-            std::max(0.0f, hitmarker_alpha_ - dt_f / kHitmarkerFadeSeconds);
+        hitmarker_alpha_ = std::max(0.0f, hitmarker_alpha_ - dt_f / kHitmarkerFadeSeconds);
+        const bool is_tracking_mode = simulation_->metrics().mode == ScenarioMode::Tracking;
         for (const SimEvent& ev : sim_events) {
             if (ev.type == SimEvent::Type::ShotFired) {
-                vm_recoil_ = std::min(1.0f, vm_recoil_ + 0.85f);
-                vm_muzzle_flash_ = 1.0f;
-            } else if (ev.type == SimEvent::Type::TrackingTickHit) {
-                hitmarker_alpha_ = 1.0f;
-                hitmarker_kill_ = false;
-                vm_recoil_ = std::min(0.45f, vm_recoil_ + 0.16f);
-            } else if (ev.type == SimEvent::Type::TargetHit) {
+                if (is_tracking_mode) {
+                    vm_recoil_ = std::min(0.35f, vm_recoil_ + 0.12f);
+                    vm_muzzle_flash_ = std::max(vm_muzzle_flash_, 0.45f);
+                } else {
+                    vm_recoil_ = std::min(1.0f, vm_recoil_ + 0.85f);
+                    vm_muzzle_flash_ = 1.0f;
+                }
+            } else if (ev.type == SimEvent::Type::TrackingTickHit ||
+                       ev.type == SimEvent::Type::TargetHit) {
                 hitmarker_alpha_ = 1.0f;
                 hitmarker_kill_ = false;
             } else if (ev.type == SimEvent::Type::TargetKilled) {
@@ -1103,7 +1257,8 @@ void Application::shutdown() {
     }
 
     if (initialized_ && options_.smoke_test_frames == 0u && options_.screenshot_path.empty()) {
-        (void)save_app_config(paths_.config_path, config_);
+        config_dirty_ = true;
+        flush_config_to_disk();
     }
 
     if (renderer_) {

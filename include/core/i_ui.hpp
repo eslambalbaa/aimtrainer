@@ -51,6 +51,7 @@ struct UiAction {
     UiScreen target_screen = UiScreen::MainMenu;
     std::string target_id;
     std::optional<AppConfig> updated_config;
+    bool force_save_config = false;
 };
 
 struct PlaylistRunState {

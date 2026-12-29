@@ -118,6 +118,7 @@ public:
     // Enables OS-level raw relative mouse mode (zero pointer acceleration or screen-edge clamp).
     virtual Status set_relative_mouse_mode(bool enabled) = 0;
     [[nodiscard]] virtual bool is_relative_mouse_mode() const = 0;
+    virtual void set_raw_mouse_input(bool enabled) { (void)enabled; }
 
     [[nodiscard]] virtual Extent2D framebuffer_extent() const = 0;
     [[nodiscard]] virtual Extent2D window_extent() const = 0;

@@ -27,8 +27,8 @@
   },
   "spawn": {
     "pattern": "grid",
-    "volume_min": [-4.5, 0.8, -4.6],
-    "volume_max": [4.5, 4.6, -4.4],
+    "volume_min": [-4.5, 0.6, -4.6],
+    "volume_max": [4.5, 4.8, -4.4],
     "grid_cols": 4,
     "grid_rows": 4,
     "grid_spacing": 1.28,
@@ -46,7 +46,7 @@
   "targets": [
     {
       "id": "frenzy_tile",
-      "shape": "sphere",
+      "shape": "mesh",
       "mesh_asset": "models/target_tile.glb",
       "radius": 0.52,
       "max_hp": 1.0,

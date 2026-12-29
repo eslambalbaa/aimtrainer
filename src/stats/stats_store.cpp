@@ -142,6 +142,48 @@ template <typename T> std::string format_number(T value) {
     return std::string(buffer.data(), result.ptr);
 }
 
+Status validate_run_summary(const RunSummary& run) {
+    if (run.scenario_id.empty()) {
+        return Status::error(ErrorCode::ValidationFailed,
+                             "run summary scenario_id must not be empty");
+    }
+    if (!std::isfinite(run.final_score) || run.final_score < 0.0) {
+        return Status::error(ErrorCode::ValidationFailed,
+                             "run summary final_score must be finite and >= 0");
+    }
+    if (!std::isfinite(run.accuracy_percent) || run.accuracy_percent < 0.0f ||
+        run.accuracy_percent > 100.0f) {
+        return Status::error(ErrorCode::ValidationFailed,
+                             "run summary accuracy_percent must be finite and in [0, 100]");
+    }
+    if (!std::isfinite(run.time_on_target_percent) || run.time_on_target_percent < 0.0f ||
+        run.time_on_target_percent > 100.0f) {
+        return Status::error(ErrorCode::ValidationFailed,
+                             "run summary time_on_target_percent must be finite and in [0, 100]");
+    }
+    if (!std::isfinite(run.average_ttk_ms) || run.average_ttk_ms < 0.0f) {
+        return Status::error(ErrorCode::ValidationFailed,
+                             "run summary average_ttk_ms must be finite and >= 0");
+    }
+    if (!std::isfinite(run.duration_seconds) || run.duration_seconds < 0.0f) {
+        return Status::error(ErrorCode::ValidationFailed,
+                             "run summary duration_seconds must be finite and >= 0");
+    }
+    if (!std::isfinite(run.cm_per_360) || run.cm_per_360 < 0.0f) {
+        return Status::error(ErrorCode::ValidationFailed,
+                             "run summary cm_per_360 must be finite and >= 0");
+    }
+    if (!std::isfinite(run.fov_degrees) || run.fov_degrees < 0.0f) {
+        return Status::error(ErrorCode::ValidationFailed,
+                             "run summary fov_degrees must be finite and >= 0");
+    }
+    if (run.shots_hit > run.shots_fired) {
+        return Status::error(ErrorCode::ValidationFailed,
+                             "run summary shots_hit must not exceed shots_fired");
+    }
+    return Status::ok_status();
+}
+
 Status io_error(std::string message) {
     return Status::error(ErrorCode::IoError, std::move(message));
 }
@@ -204,6 +246,9 @@ Status StatsStore::initialize(const std::filesystem::path& storage_dir) {
 Status StatsStore::record_run(const RunSummary& summary) {
     if (!initialized_) {
         return io_error("stats store is not initialized");
+    }
+    if (const Status valid = validate_run_summary(summary); !valid.ok()) {
+        return valid;
     }
 
     std::string line;

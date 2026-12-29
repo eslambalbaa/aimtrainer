@@ -25,9 +25,10 @@ struct SdlWindowDeleter {
 
 using UniqueWindow = std::unique_ptr<SDL_Window, SdlWindowDeleter>;
 
-void apply_raw_mouse_hints() noexcept {
-    // Disable OS pointer acceleration/scaling so relative deltas stay 1:1 with hardware counts.
-    SDL_SetHint(SDL_HINT_MOUSE_RELATIVE_SYSTEM_SCALE, "0");
+void apply_raw_mouse_hints(bool raw_mouse_input) noexcept {
+    // When enabled, disable OS pointer acceleration/scaling so relative deltas stay 1:1 with
+    // hardware counts.
+    SDL_SetHint(SDL_HINT_MOUSE_RELATIVE_SYSTEM_SCALE, raw_mouse_input ? "0" : "1");
     SDL_SetHint(SDL_HINT_MOUSE_RELATIVE_MODE_CENTER, "1");
 }
 
@@ -37,7 +38,7 @@ public:
 
     Status initialize(const WindowDesc& desc) override {
         shutdown();
-        apply_raw_mouse_hints();
+        apply_raw_mouse_hints(raw_mouse_input_);
 
         if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_EVENTS)) {
             return Status::error(ErrorCode::PlatformError,
@@ -90,9 +91,7 @@ public:
 
         SDL_Event event{};
         while (SDL_PollEvent(&event)) {
-            if (event_hook_) {
-                (void)event_hook_(&event);
-            }
+            const bool hook_consumed = event_hook_ ? event_hook_(&event) : false;
 
             switch (event.type) {
             case SDL_EVENT_QUIT:
@@ -112,30 +111,48 @@ public:
             case SDL_EVENT_WINDOW_RESTORED:
                 minimized_ = false;
                 break;
-            case SDL_EVENT_KEY_DOWN:
+            case SDL_EVENT_KEY_DOWN: {
                 focused_ = true;
-                if (!event.key.repeat) {
-                    input_tracker_.on_key(platform::map_sdl_keycode(event.key.key), true);
+                if (!hook_consumed && !event.key.repeat) {
+                    Key mapped =
+                        platform::map_sdl_scancode(static_cast<std::uint32_t>(event.key.scancode));
+                    if (mapped == Key::Unknown) {
+                        mapped = platform::map_sdl_keycode(event.key.key);
+                    }
+                    input_tracker_.on_key(mapped, true);
                 }
                 break;
-            case SDL_EVENT_KEY_UP:
-                input_tracker_.on_key(platform::map_sdl_keycode(event.key.key), false);
+            }
+            case SDL_EVENT_KEY_UP: {
+                Key mapped =
+                    platform::map_sdl_scancode(static_cast<std::uint32_t>(event.key.scancode));
+                if (mapped == Key::Unknown) {
+                    mapped = platform::map_sdl_keycode(event.key.key);
+                }
+                input_tracker_.on_key(mapped, false);
                 break;
+            }
             case SDL_EVENT_MOUSE_BUTTON_DOWN:
                 focused_ = true;
-                input_tracker_.on_mouse_button(platform::map_sdl_mouse_button(event.button.button),
-                                               true);
+                if (!hook_consumed) {
+                    input_tracker_.on_mouse_button(
+                        platform::map_sdl_mouse_button(event.button.button), true);
+                }
                 break;
             case SDL_EVENT_MOUSE_BUTTON_UP:
                 input_tracker_.on_mouse_button(platform::map_sdl_mouse_button(event.button.button),
                                                false);
                 break;
             case SDL_EVENT_MOUSE_MOTION:
-                input_tracker_.on_mouse_motion(event.motion.xrel, event.motion.yrel,
-                                               event.motion.timestamp);
+                if (!hook_consumed) {
+                    input_tracker_.on_mouse_motion(event.motion.xrel, event.motion.yrel,
+                                                   event.motion.timestamp);
+                }
                 break;
             case SDL_EVENT_MOUSE_WHEEL:
-                input_tracker_.on_mouse_wheel(event.wheel.y);
+                if (!hook_consumed) {
+                    input_tracker_.on_mouse_wheel(event.wheel.y);
+                }
                 break;
             default:
                 break;
@@ -150,7 +167,7 @@ public:
         if (!window_) {
             return Status::error(ErrorCode::PlatformError, "Window is not initialized");
         }
-        apply_raw_mouse_hints();
+        apply_raw_mouse_hints(raw_mouse_input_);
         if (!SDL_SetWindowRelativeMouseMode(window_.get(), enabled)) {
             return Status::error(ErrorCode::PlatformError,
                                  std::string("SDL_SetWindowRelativeMouseMode failed: ") +
@@ -161,6 +178,11 @@ public:
     }
 
     [[nodiscard]] bool is_relative_mouse_mode() const override { return relative_mouse_mode_; }
+
+    void set_raw_mouse_input(bool enabled) override {
+        raw_mouse_input_ = enabled;
+        apply_raw_mouse_hints(raw_mouse_input_);
+    }
 
     [[nodiscard]] Extent2D framebuffer_extent() const override {
         if (!window_) {
@@ -207,13 +229,13 @@ public:
         if ((flags & SDL_WINDOW_MINIMIZED) != 0) {
             return false;
         }
-        return focused_ || ((flags & SDL_WINDOW_INPUT_FOCUS) != 0);
+        return (flags & SDL_WINDOW_INPUT_FOCUS) != 0;
     }
 
     void focus_window() override {
         if (window_) {
             SDL_RaiseWindow(window_.get());
-            focused_ = true;
+            focused_ = (SDL_GetWindowFlags(window_.get()) & SDL_WINDOW_INPUT_FOCUS) != 0;
         }
     }
 
@@ -276,6 +298,7 @@ public:
 private:
     bool sdl_initialized_ = false;
     bool relative_mouse_mode_ = false;
+    bool raw_mouse_input_ = true;
     bool focused_ = false;
     bool minimized_ = false;
     UniqueWindow window_;

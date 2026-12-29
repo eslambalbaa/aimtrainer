@@ -31,7 +31,7 @@ struct alignas(16) GpuFrameUniforms {
     math::vec4 sun_dir_intensity{-0.35f, -0.85f, -0.40f, 2.8f};
     math::vec4 sun_color_point_count{1.0f, 0.98f, 0.95f, 0.0f};
     math::vec4 sky_ambient_encode_srgb{0.18f, 0.21f, 0.27f, 0.0f};
-    math::vec4 ground_ambient{0.08f, 0.09f, 0.11f, 0.0f};
+    math::vec4 ground_ambient_fog{0.08f, 0.09f, 0.11f, 0.25f};
     GpuPointLight point_lights[kMaxPointLights]{};
 };
 
@@ -45,8 +45,8 @@ struct alignas(16) GpuMaterialUniforms {
 struct alignas(16) DrawPushConstants {
     math::mat4 model = math::mat4::identity();
     math::vec4 tint_color{1.0f, 1.0f, 1.0f, 1.0f};
-    // x = hit_flash [0,1], y = health_fraction [0,1], z = is_target, w = reserved.
-    math::vec4 hit_flash_hp{0.0f, 1.0f, 0.0f, 0.0f};
+    // x = flash [0,1], y = health_fraction [0,1], z = highlight_entity_flag, w = rim_strength.
+    math::vec4 custom_params{0.0f, 1.0f, 0.0f, 0.0f};
 };
 
 static_assert(sizeof(GpuPointLight) == 32 && alignof(GpuPointLight) == 16);

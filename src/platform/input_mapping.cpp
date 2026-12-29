@@ -2,6 +2,7 @@
 
 #include <SDL3/SDL_keycode.h>
 #include <SDL3/SDL_mouse.h>
+#include <SDL3/SDL_scancode.h>
 
 #include <algorithm>
 #include <cmath>
@@ -54,6 +55,58 @@ Key map_sdl_keycode(std::uint32_t sdl_keycode) noexcept {
     case SDLK_LEFT:
         return Key::Left;
     case SDLK_RIGHT:
+        return Key::Right;
+    default:
+        return Key::Unknown;
+    }
+}
+
+Key map_sdl_scancode(std::uint32_t sdl_scancode) noexcept {
+    switch (sdl_scancode) {
+    case SDL_SCANCODE_ESCAPE:
+        return Key::Escape;
+    case SDL_SCANCODE_RETURN:
+    case SDL_SCANCODE_KP_ENTER:
+        return Key::Return;
+    case SDL_SCANCODE_SPACE:
+        return Key::Space;
+    case SDL_SCANCODE_TAB:
+        return Key::Tab;
+    case SDL_SCANCODE_BACKSPACE:
+        return Key::Backspace;
+    case SDL_SCANCODE_W:
+        return Key::W;
+    case SDL_SCANCODE_A:
+        return Key::A;
+    case SDL_SCANCODE_S:
+        return Key::S;
+    case SDL_SCANCODE_D:
+        return Key::D;
+    case SDL_SCANCODE_R:
+        return Key::R;
+    case SDL_SCANCODE_V:
+        return Key::V;
+    case SDL_SCANCODE_F1:
+        return Key::F1;
+    case SDL_SCANCODE_F2:
+        return Key::F2;
+    case SDL_SCANCODE_F3:
+        return Key::F3;
+    case SDL_SCANCODE_F5:
+        return Key::F5;
+    case SDL_SCANCODE_F11:
+        return Key::F11;
+    case SDL_SCANCODE_LSHIFT:
+        return Key::LeftShift;
+    case SDL_SCANCODE_LCTRL:
+        return Key::LeftCtrl;
+    case SDL_SCANCODE_UP:
+        return Key::Up;
+    case SDL_SCANCODE_DOWN:
+        return Key::Down;
+    case SDL_SCANCODE_LEFT:
+        return Key::Left;
+    case SDL_SCANCODE_RIGHT:
         return Key::Right;
     default:
         return Key::Unknown;

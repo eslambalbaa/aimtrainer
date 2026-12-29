@@ -54,22 +54,72 @@ ImU32 to_im_col32(const math::vec4& c, float alpha_scale = 1.0f) noexcept {
                                                  math::saturate(c.w * alpha_scale)));
 }
 
+struct UiPalette {
+    ImVec4 cyan{0.13f, 0.83f, 0.93f, 1.0f};
+    ImVec4 mint{0.06f, 0.82f, 0.56f, 1.0f};
+    ImVec4 coral{0.98f, 0.52f, 0.24f, 1.0f};
+    ImVec4 amber{0.98f, 0.78f, 0.22f, 1.0f};
+    ImVec4 danger{0.92f, 0.26f, 0.30f, 1.0f};
+    ImVec4 text_primary{0.95f, 0.97f, 0.99f, 1.0f};
+    ImVec4 text_secondary{0.82f, 0.88f, 0.94f, 1.0f};
+    ImVec4 text_muted{0.58f, 0.65f, 0.75f, 1.0f};
+    ImVec4 sidebar_bg{0.043f, 0.056f, 0.082f, 0.98f};
+    ImVec4 canvas_bg{0.055f, 0.072f, 0.102f, 0.86f};
+    ImVec4 chart_bg{0.047f, 0.063f, 0.094f, 0.92f};
+    ImVec4 border{0.17f, 0.22f, 0.30f, 0.85f};
+    ImVec4 backdrop{0.024f, 0.035f, 0.059f, 0.68f};
+};
+
+inline constexpr UiPalette kPalette{};
+
+ImU32 to_u32(const ImVec4& c, float alpha_override = -1.0f) noexcept {
+    ImVec4 v = c;
+    if (alpha_override >= 0.0f) {
+        v.w = alpha_override;
+    }
+    return ImGui::ColorConvertFloat4ToU32(v);
+}
+
+ImVec4 with_alpha(const ImVec4& c, float alpha) noexcept {
+    return ImVec4(c.x, c.y, c.z, alpha);
+}
+
+void push_accent_button(const ImVec4& accent) {
+    ImGui::PushStyleColor(ImGuiCol_Button, with_alpha(accent, 0.24f));
+    ImGui::PushStyleColor(ImGuiCol_ButtonHovered, with_alpha(accent, 0.42f));
+    ImGui::PushStyleColor(ImGuiCol_ButtonActive, with_alpha(accent, 0.58f));
+    ImGui::PushStyleColor(ImGuiCol_Border, with_alpha(accent, 0.58f));
+}
+
+void pop_accent_button() {
+    ImGui::PopStyleColor(4);
+}
+
+void push_danger_button() {
+    ImGui::PushStyleColor(ImGuiCol_Button, with_alpha(kPalette.danger, 0.22f));
+    ImGui::PushStyleColor(ImGuiCol_ButtonHovered, with_alpha(kPalette.danger, 0.40f));
+    ImGui::PushStyleColor(ImGuiCol_ButtonActive, with_alpha(kPalette.danger, 0.58f));
+    ImGui::PushStyleColor(ImGuiCol_Border, with_alpha(kPalette.danger, 0.52f));
+}
+
+void pop_danger_button() {
+    ImGui::PopStyleColor(4);
+}
+
 ImVec4 mode_accent_color(ScenarioMode mode) noexcept {
     switch (mode) {
     case ScenarioMode::Clicking:
-        return ImVec4(0.13f, 0.83f, 0.93f, 1.0f); // Electric Cyan
+        return kPalette.cyan;
     case ScenarioMode::Tracking:
-        return ImVec4(0.06f, 0.82f, 0.56f, 1.0f); // Emerald Mint
+        return kPalette.mint;
     case ScenarioMode::Switching:
-        return ImVec4(0.98f, 0.52f, 0.24f, 1.0f); // Warm Coral-Amber
+        return kPalette.coral;
     }
-    return ImVec4(0.13f, 0.83f, 0.93f, 1.0f);
+    return kPalette.cyan;
 }
 
 ImU32 mode_accent_u32(ScenarioMode mode, float alpha = 1.0f) noexcept {
-    ImVec4 c = mode_accent_color(mode);
-    c.w = alpha;
-    return ImGui::ColorConvertFloat4ToU32(c);
+    return to_u32(mode_accent_color(mode), alpha);
 }
 
 struct NamedOption {
@@ -144,12 +194,12 @@ void apply_modern_theme(float scale) {
     style.ScrollbarSize = 9.0f;
 
     ImVec4* colors = style.Colors;
-    colors[ImGuiCol_Text] = ImVec4(0.95f, 0.97f, 0.99f, 1.00f);
-    colors[ImGuiCol_TextDisabled] = ImVec4(0.55f, 0.62f, 0.72f, 1.00f);
-    colors[ImGuiCol_WindowBg] = ImVec4(0.055f, 0.072f, 0.102f, 0.93f);
+    colors[ImGuiCol_Text] = kPalette.text_primary;
+    colors[ImGuiCol_TextDisabled] = kPalette.text_muted;
+    colors[ImGuiCol_WindowBg] = ImVec4(0.055f, 0.072f, 0.102f, 0.94f);
     colors[ImGuiCol_ChildBg] = ImVec4(0.082f, 0.106f, 0.148f, 0.94f);
     colors[ImGuiCol_PopupBg] = ImVec4(0.070f, 0.092f, 0.132f, 0.97f);
-    colors[ImGuiCol_Border] = ImVec4(0.17f, 0.22f, 0.30f, 0.85f);
+    colors[ImGuiCol_Border] = kPalette.border;
     colors[ImGuiCol_BorderShadow] = ImVec4(0.00f, 0.00f, 0.00f, 0.00f);
     colors[ImGuiCol_FrameBg] = ImVec4(0.11f, 0.14f, 0.20f, 1.00f);
     colors[ImGuiCol_FrameBgHovered] = ImVec4(0.15f, 0.20f, 0.28f, 1.00f);
@@ -157,20 +207,20 @@ void apply_modern_theme(float scale) {
     colors[ImGuiCol_TitleBg] = ImVec4(0.055f, 0.072f, 0.102f, 1.00f);
     colors[ImGuiCol_TitleBgActive] = ImVec4(0.075f, 0.098f, 0.140f, 1.00f);
     colors[ImGuiCol_Button] = ImVec4(0.12f, 0.16f, 0.23f, 1.00f);
-    colors[ImGuiCol_ButtonHovered] = ImVec4(0.13f, 0.74f, 0.86f, 0.32f);
-    colors[ImGuiCol_ButtonActive] = ImVec4(0.13f, 0.83f, 0.93f, 0.52f);
-    colors[ImGuiCol_Header] = ImVec4(0.13f, 0.74f, 0.86f, 0.22f);
-    colors[ImGuiCol_HeaderHovered] = ImVec4(0.13f, 0.74f, 0.86f, 0.36f);
-    colors[ImGuiCol_HeaderActive] = ImVec4(0.13f, 0.83f, 0.93f, 0.52f);
-    colors[ImGuiCol_SliderGrab] = ImVec4(0.13f, 0.83f, 0.93f, 0.95f);
-    colors[ImGuiCol_SliderGrabActive] = ImVec4(0.06f, 0.82f, 0.56f, 1.00f);
-    colors[ImGuiCol_CheckMark] = ImVec4(0.06f, 0.82f, 0.56f, 1.00f);
+    colors[ImGuiCol_ButtonHovered] = with_alpha(kPalette.cyan, 0.32f);
+    colors[ImGuiCol_ButtonActive] = with_alpha(kPalette.cyan, 0.52f);
+    colors[ImGuiCol_Header] = with_alpha(kPalette.cyan, 0.22f);
+    colors[ImGuiCol_HeaderHovered] = with_alpha(kPalette.cyan, 0.36f);
+    colors[ImGuiCol_HeaderActive] = with_alpha(kPalette.cyan, 0.52f);
+    colors[ImGuiCol_SliderGrab] = with_alpha(kPalette.cyan, 0.95f);
+    colors[ImGuiCol_SliderGrabActive] = kPalette.mint;
+    colors[ImGuiCol_CheckMark] = kPalette.mint;
     colors[ImGuiCol_Tab] = ImVec4(0.09f, 0.12f, 0.17f, 1.00f);
-    colors[ImGuiCol_TabHovered] = ImVec4(0.13f, 0.74f, 0.86f, 0.35f);
-    colors[ImGuiCol_TabSelected] = ImVec4(0.13f, 0.83f, 0.93f, 0.28f);
-    colors[ImGuiCol_PlotLines] = ImVec4(0.13f, 0.83f, 0.93f, 1.00f);
-    colors[ImGuiCol_PlotHistogram] = ImVec4(0.06f, 0.82f, 0.56f, 1.00f);
-    colors[ImGuiCol_Separator] = ImVec4(0.17f, 0.22f, 0.30f, 0.75f);
+    colors[ImGuiCol_TabHovered] = with_alpha(kPalette.cyan, 0.35f);
+    colors[ImGuiCol_TabSelected] = with_alpha(kPalette.cyan, 0.28f);
+    colors[ImGuiCol_PlotLines] = kPalette.cyan;
+    colors[ImGuiCol_PlotHistogram] = kPalette.mint;
+    colors[ImGuiCol_Separator] = with_alpha(kPalette.border, 0.75f);
     colors[ImGuiCol_TableHeaderBg] = ImVec4(0.10f, 0.13f, 0.19f, 1.00f);
     colors[ImGuiCol_TableRowBgAlt] = ImVec4(0.08f, 0.10f, 0.15f, 0.55f);
 
@@ -180,16 +230,20 @@ void apply_modern_theme(float scale) {
 }
 
 void draw_sparkline(ImDrawList* draw_list, const ImVec2& origin, const ImVec2& size,
-                    std::span<const float> values, ImU32 line_color, ImU32 fill_bg) {
-    draw_list->AddRectFilled(origin, ImVec2(origin.x + size.x, origin.y + size.y), fill_bg, 8.0f);
+                    std::span<const float> values, ImU32 line_color, ImU32 fill_bg, float scale) {
+    const float rounding = 8.0f * scale;
+    draw_list->AddRectFilled(origin, ImVec2(origin.x + size.x, origin.y + size.y), fill_bg,
+                             rounding);
     draw_list->AddRect(origin, ImVec2(origin.x + size.x, origin.y + size.y),
-                       IM_COL32(44, 56, 76, 210), 8.0f);
+                       to_u32(kPalette.border, 0.85f), rounding);
 
     // Subtle horizontal guide lines.
+    const float guide_inset = 6.0f * scale;
     for (int g = 1; g <= 3; ++g) {
         const float gy = origin.y + size.y * (static_cast<float>(g) * 0.25f);
-        draw_list->AddLine(ImVec2(origin.x + 6.0f, gy), ImVec2(origin.x + size.x - 6.0f, gy),
-                           IM_COL32(42, 54, 72, 90), 1.0f);
+        draw_list->AddLine(ImVec2(origin.x + guide_inset, gy),
+                           ImVec2(origin.x + size.x - guide_inset, gy),
+                           to_u32(kPalette.border, 0.35f), 1.0f);
     }
 
     const ui::SparklineSeries series = ui::normalize_sparkline(values);
@@ -197,7 +251,7 @@ void draw_sparkline(ImDrawList* draw_list, const ImVec2& origin, const ImVec2& s
         return;
     }
 
-    const float pad = 8.0f;
+    const float pad = 8.0f * scale;
     const float w = std::max(1.0f, size.x - 2.0f * pad);
     const float h = std::max(1.0f, size.y - 2.0f * pad);
     const float bottom_y = origin.y + size.y - pad;
@@ -206,7 +260,7 @@ void draw_sparkline(ImDrawList* draw_list, const ImVec2& origin, const ImVec2& s
     if (n == 1) {
         const ImVec2 pt(origin.x + pad + w * 0.5f,
                         origin.y + pad + h * (1.0f - series.normalized_y[0]));
-        draw_list->AddCircleFilled(pt, 4.0f, line_color);
+        draw_list->AddCircleFilled(pt, 4.0f * scale, line_color);
         return;
     }
 
@@ -219,12 +273,12 @@ void draw_sparkline(ImDrawList* draw_list, const ImVec2& origin, const ImVec2& s
         const float y1 = origin.y + pad + (1.0f - series.normalized_y[i]) * h;
         draw_list->AddQuadFilled(ImVec2(x0, y0), ImVec2(x1, y1), ImVec2(x1, bottom_y),
                                  ImVec2(x0, bottom_y), area_fill);
-        draw_list->AddLine(ImVec2(x0, y0), ImVec2(x1, y1), line_color, 2.2f);
+        draw_list->AddLine(ImVec2(x0, y0), ImVec2(x1, y1), line_color, 2.2f * scale);
     }
 
     const ImVec2 last_pt(origin.x + pad + w,
                          origin.y + pad + (1.0f - series.normalized_y.back()) * h);
-    draw_list->AddCircleFilled(last_pt, 3.5f, line_color);
+    draw_list->AddCircleFilled(last_pt, 3.5f * scale, line_color);
 }
 
 void draw_crosshair_and_hitmarker(ImDrawList* draw_list, const math::vec2& center,
@@ -247,7 +301,10 @@ void draw_crosshair_and_hitmarker(ImDrawList* draw_list, const math::vec2& cente
         const auto segments = ui::compute_crosshair_segments(center, cfg);
         for (const auto& seg : segments) {
             if (outline > 0.0f) {
-                draw_list->AddLine(ImVec2(seg.a.x, seg.a.y), ImVec2(seg.b.x, seg.b.y), outline_col,
+                const math::vec2 dir = math::normalize(seg.b - seg.a);
+                const math::vec2 ext_a = seg.a - dir * outline;
+                const math::vec2 ext_b = seg.b + dir * outline;
+                draw_list->AddLine(ImVec2(ext_a.x, ext_a.y), ImVec2(ext_b.x, ext_b.y), outline_col,
                                    thick + 2.0f * outline);
             }
             draw_list->AddLine(ImVec2(seg.a.x, seg.a.y), ImVec2(seg.b.x, seg.b.y), main_col, thick);
@@ -289,6 +346,11 @@ void draw_crosshair_and_hitmarker(ImDrawList* draw_list, const math::vec2& cente
 
 class ImGuiUi final : public IUi {
 public:
+    ImGuiUi() = default;
+    ImGuiUi(const ImGuiUi&) = delete;
+    ImGuiUi& operator=(const ImGuiUi&) = delete;
+    ImGuiUi(ImGuiUi&&) = delete;
+    ImGuiUi& operator=(ImGuiUi&&) = delete;
     ~ImGuiUi() override { shutdown(); }
 
     Status initialize(IPlatform& platform, IRenderer& renderer,
@@ -392,7 +454,10 @@ public:
                 return false;
             }
             ImGui::SetCurrentContext(context_.get());
-            return ImGui_ImplSDL3_ProcessEvent(static_cast<const SDL_Event*>(native_event));
+            (void)ImGui_ImplSDL3_ProcessEvent(static_cast<const SDL_Event*>(native_event));
+            // Always observe without suppressing platform input tracking; Application gates
+            // gameplay/hotkeys via wants_keyboard_capture() / wants_mouse_capture() and screen.
+            return false;
         });
 
         renderer_->set_ui_record_callback([this](void* vk_cmd_buffer) {
@@ -444,6 +509,13 @@ public:
             return;
         }
         ImGui::SetCurrentContext(context_.get());
+        if (platform_ != nullptr) {
+            const float current_scale = std::clamp(platform_->display_scale(), 0.75f, 3.0f);
+            if (std::fabs(current_scale - ui_scale_) > 0.05f) {
+                ui_scale_ = current_scale;
+                apply_modern_theme(ui_scale_);
+            }
+        }
         ImGui_ImplVulkan_NewFrame();
         ImGui_ImplSDL3_NewFrame();
         ImGui::NewFrame();
@@ -516,6 +588,38 @@ public:
             return;
         }
         ImGui::SetCurrentContext(context_.get());
+        const VkFormat next_fmt = ctx.swapchain_vk_format != 0u
+                                      ? static_cast<VkFormat>(ctx.swapchain_vk_format)
+                                      : color_format_;
+        if (next_fmt != color_format_ && vulkan_backend_ready_ && ctx.instance != nullptr &&
+            ctx.physical_device != nullptr && ctx.device != nullptr &&
+            ctx.graphics_queue != nullptr) {
+            if (renderer_ != nullptr) {
+                renderer_->wait_idle();
+            }
+            ImGui_ImplVulkan_Shutdown();
+            vulkan_backend_ready_ = false;
+            color_format_ = next_fmt;
+
+            ImGui_ImplVulkan_InitInfo init_info{};
+            init_info.ApiVersion = VK_API_VERSION_1_3;
+            init_info.Instance = static_cast<VkInstance>(ctx.instance);
+            init_info.PhysicalDevice = static_cast<VkPhysicalDevice>(ctx.physical_device);
+            init_info.Device = static_cast<VkDevice>(ctx.device);
+            init_info.QueueFamily = ctx.graphics_queue_family;
+            init_info.Queue = static_cast<VkQueue>(ctx.graphics_queue);
+            init_info.DescriptorPool = descriptor_pool_.handle();
+            init_info.MinImageCount = std::max(2u, ctx.min_image_count);
+            init_info.ImageCount = std::max(init_info.MinImageCount, ctx.image_count);
+            init_info.MSAASamples = to_vk_sample_count(ctx.msaa_samples);
+            init_info.UseDynamicRendering = true;
+            init_info.PipelineRenderingCreateInfo.sType =
+                VK_STRUCTURE_TYPE_PIPELINE_RENDERING_CREATE_INFO_KHR;
+            init_info.PipelineRenderingCreateInfo.colorAttachmentCount = 1;
+            init_info.PipelineRenderingCreateInfo.pColorAttachmentFormats = &color_format_;
+            vulkan_backend_ready_ = ImGui_ImplVulkan_Init(&init_info);
+            return;
+        }
         ImGui_ImplVulkan_SetMinImageCount(std::max(2u, ctx.min_image_count));
     }
 
@@ -597,6 +701,27 @@ private:
         out.push_back(std::move(action));
     }
 
+    [[nodiscard]] float s(float px) const noexcept { return std::round(px * ui_scale_); }
+
+    static std::string_view scenario_name_or_id(std::span<const ScenarioDefinition> scenarios,
+                                                std::string_view id) noexcept {
+        for (const ScenarioDefinition& sc : scenarios) {
+            if (sc.id == id) {
+                return sc.name;
+            }
+        }
+        return id;
+    }
+
+    static std::string format_ttk(float ttk_ms) {
+        if (!std::isfinite(ttk_ms) || ttk_ms <= 0.5f) {
+            return "-";
+        }
+        char buf[32]{};
+        std::snprintf(buf, sizeof(buf), "%.0f ms", static_cast<double>(ttk_ms));
+        return std::string(buf);
+    }
+
     // Shared modern sidebar shell used across Dashboard, Scenarios, Stats, and Settings.
     bool begin_app_shell(UiScreen active_screen, const UiFrameState& state,
                          std::vector<UiAction>& out) {
@@ -616,32 +741,32 @@ private:
             return false;
         }
 
-        const float sidebar_w = std::round(248.0f * ui_scale_);
-        ImGui::PushStyleColor(ImGuiCol_ChildBg, ImVec4(0.043f, 0.056f, 0.082f, 0.98f));
+        const float sidebar_w = s(248.0f);
+        ImGui::PushStyleColor(ImGuiCol_ChildBg, kPalette.sidebar_bg);
         ImGui::PushStyleVar(ImGuiStyleVar_ChildRounding, 0.0f);
         if (ImGui::BeginChild("##Sidebar", ImVec2(sidebar_w, 0.0f), ImGuiChildFlags_Borders)) {
-            ImGui::Dummy(ImVec2(0.0f, 10.0f));
-            ImGui::Indent(16.0f * ui_scale_);
+            ImGui::Dummy(ImVec2(0.0f, s(10.0f)));
+            ImGui::Indent(s(16.0f));
 
             push_font_safe(font_heading_);
-            ImGui::TextColored(ImVec4(0.13f, 0.83f, 0.93f, 1.0f), "AIMTRAINER");
+            ImGui::TextColored(kPalette.cyan, "AIMTRAINER");
             pop_font_safe(font_heading_);
             ImGui::TextDisabled("VULKAN 1.3  |  RAW INPUT");
-            ImGui::Dummy(ImVec2(0.0f, 14.0f));
-            ImGui::Unindent(16.0f * ui_scale_);
+            ImGui::Dummy(ImVec2(0.0f, s(14.0f)));
+            ImGui::Unindent(s(16.0f));
             ImGui::Separator();
-            ImGui::Dummy(ImVec2(0.0f, 10.0f));
+            ImGui::Dummy(ImVec2(0.0f, s(10.0f)));
 
             const auto nav_item = [&](const char* label, UiScreen screen) {
                 const bool active = (active_screen == screen);
-                const float inset = 12.0f * ui_scale_;
+                const float inset = s(12.0f);
                 ImGui::Indent(inset);
                 const ImVec2 btn_pos = ImGui::GetCursorScreenPos();
-                const ImVec2 btn_sz(sidebar_w - 2.0f * inset, std::round(40.0f * ui_scale_));
+                const ImVec2 btn_sz(sidebar_w - 2.0f * inset, s(40.0f));
                 ImGui::PushStyleVar(ImGuiStyleVar_ButtonTextAlign, ImVec2(0.06f, 0.5f));
-                ImGui::PushStyleColor(ImGuiCol_Button, active ? ImVec4(0.13f, 0.83f, 0.93f, 0.20f)
+                ImGui::PushStyleColor(ImGuiCol_Button, active ? with_alpha(kPalette.cyan, 0.20f)
                                                               : ImVec4(0.0f, 0.0f, 0.0f, 0.0f));
-                ImGui::PushStyleColor(ImGuiCol_Border, active ? ImVec4(0.13f, 0.83f, 0.93f, 0.45f)
+                ImGui::PushStyleColor(ImGuiCol_Border, active ? with_alpha(kPalette.cyan, 0.45f)
                                                               : ImVec4(0.0f, 0.0f, 0.0f, 0.0f));
                 if (ImGui::Button(label, btn_sz)) {
                     emit_nav(out, screen);
@@ -650,9 +775,9 @@ private:
                 ImGui::PopStyleVar();
                 if (active) {
                     ImGui::GetWindowDrawList()->AddRectFilled(
-                        ImVec2(btn_pos.x, btn_pos.y + 7.0f),
-                        ImVec2(btn_pos.x + 3.5f, btn_pos.y + btn_sz.y - 7.0f),
-                        IM_COL32(34, 211, 238, 255), 2.0f);
+                        ImVec2(btn_pos.x, btn_pos.y + s(7.0f)),
+                        ImVec2(btn_pos.x + std::max(3.0f, s(3.5f)), btn_pos.y + btn_sz.y - s(7.0f)),
+                        to_u32(kPalette.cyan), 2.0f);
                 }
                 ImGui::Unindent(inset);
             };
@@ -663,44 +788,40 @@ private:
             nav_item("Settings", UiScreen::Settings);
 
             if (state.live_metrics != nullptr && state.live_metrics->phase == RunPhase::Paused) {
-                ImGui::Dummy(ImVec2(0.0f, 10.0f));
-                const float inset = 12.0f * ui_scale_;
+                ImGui::Dummy(ImVec2(0.0f, s(10.0f)));
+                const float inset = s(12.0f);
                 ImGui::Indent(inset);
-                ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.06f, 0.72f, 0.56f, 0.34f));
-                ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0.06f, 0.85f, 0.62f, 0.55f));
-                ImGui::PushStyleColor(ImGuiCol_Border, ImVec4(0.06f, 0.85f, 0.62f, 0.85f));
+                push_accent_button(kPalette.mint);
                 if (ImGui::Button("Resume Paused Drill",
-                                  ImVec2(sidebar_w - 2.0f * inset, std::round(38.0f * ui_scale_)))) {
+                                  ImVec2(sidebar_w - 2.0f * inset, s(38.0f)))) {
                     emit_simple(out, UiAction::Type::ResumeRun);
                 }
-                ImGui::PopStyleColor(3);
+                pop_accent_button();
                 ImGui::Unindent(inset);
             }
 
             // Pin active sensitivity summary & Quit at bottom of sidebar.
-            const float footer_y = std::max(ImGui::GetCursorPosY() + 20.0f,
-                                            ImGui::GetWindowHeight() - 138.0f * ui_scale_);
+            const float footer_y =
+                std::max(ImGui::GetCursorPosY() + s(20.0f), ImGui::GetWindowHeight() - s(142.0f));
             ImGui::SetCursorPosY(footer_y);
             ImGui::Separator();
-            ImGui::Dummy(ImVec2(0.0f, 6.0f));
-            const float foot_inset = 14.0f * ui_scale_;
+            ImGui::Dummy(ImVec2(0.0f, s(6.0f)));
+            const float foot_inset = s(14.0f);
             ImGui::Indent(foot_inset);
             if (state.config != nullptr) {
                 ImGui::TextDisabled("ACTIVE PROFILE");
                 push_font_safe(font_mono_);
-                ImGui::TextColored(ImVec4(0.86f, 0.92f, 0.98f, 1.0f), "%.1f cm/360  |  %.0f FOV",
+                ImGui::TextColored(kPalette.text_secondary, "%.1f cm/360 | %.0f FOV",
                                    static_cast<double>(state.config->aim.cm_per_360),
                                    static_cast<double>(state.config->aim.fov_degrees));
                 pop_font_safe(font_mono_);
             }
-            ImGui::Dummy(ImVec2(0.0f, 6.0f));
-            ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.28f, 0.11f, 0.13f, 0.70f));
-            ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0.55f, 0.16f, 0.20f, 0.85f));
-            if (ImGui::Button("Quit Desktop", ImVec2(sidebar_w - 2.0f * foot_inset,
-                                                     std::round(34.0f * ui_scale_)))) {
+            ImGui::Dummy(ImVec2(0.0f, s(6.0f)));
+            push_danger_button();
+            if (ImGui::Button("Quit Desktop", ImVec2(sidebar_w - 2.0f * foot_inset, s(34.0f)))) {
                 emit_simple(out, UiAction::Type::RequestQuit);
             }
-            ImGui::PopStyleColor(2);
+            pop_danger_button();
             ImGui::Unindent(foot_inset);
         }
         ImGui::EndChild();
@@ -708,8 +829,8 @@ private:
         ImGui::PopStyleColor();
 
         ImGui::SameLine(0.0f, 0.0f);
-        ImGui::PushStyleColor(ImGuiCol_ChildBg, ImVec4(0.055f, 0.072f, 0.102f, 0.86f));
-        ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(28.0f, 24.0f));
+        ImGui::PushStyleColor(ImGuiCol_ChildBg, kPalette.canvas_bg);
+        ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(s(28.0f), s(24.0f)));
         ImGui::PushStyleVar(ImGuiStyleVar_ChildRounding, 0.0f);
         ImGui::BeginChild("##MainCanvas", ImVec2(0.0f, 0.0f),
                           ImGuiChildFlags_AlwaysUseWindowPadding);
@@ -728,15 +849,50 @@ private:
         const std::string_view lbl = ui::mode_label(mode);
         const ImVec2 pos = ImGui::GetCursorScreenPos();
         const ImVec2 txt_sz = ImGui::CalcTextSize(lbl.data(), lbl.data() + lbl.size());
-        const ImVec2 box_sz(txt_sz.x + 16.0f, txt_sz.y + 6.0f);
+        const float pad_x = s(8.0f);
+        const float pad_y = s(3.0f);
+        const ImVec2 box_sz(txt_sz.x + 2.0f * pad_x, txt_sz.y + 2.0f * pad_y);
         ImDrawList* dl = ImGui::GetWindowDrawList();
+        const float rounding = s(5.0f);
         dl->AddRectFilled(pos, ImVec2(pos.x + box_sz.x, pos.y + box_sz.y),
-                          mode_accent_u32(mode, 0.16f), 5.0f);
-        dl->AddRect(pos, ImVec2(pos.x + box_sz.x, pos.y + box_sz.y), mode_accent_u32(mode, 0.50f),
-                    5.0f);
-        ImGui::SetCursorScreenPos(ImVec2(pos.x + 8.0f, pos.y + 3.0f));
-        ImGui::TextColored(col, "%.*s", static_cast<int>(lbl.size()), lbl.data());
-        ImGui::SetCursorScreenPos(ImVec2(pos.x + box_sz.x + 8.0f, pos.y + 3.0f));
+                          mode_accent_u32(mode, 0.16f), rounding);
+        dl->AddRect(pos, ImVec2(pos.x + box_sz.x, pos.y + box_sz.y), mode_accent_u32(mode, 0.52f),
+                    rounding);
+        dl->AddText(ImVec2(pos.x + pad_x, pos.y + pad_y), to_u32(col), lbl.data(),
+                    lbl.data() + lbl.size());
+        ImGui::Dummy(box_sz);
+    }
+
+    void render_tag_pills(const std::vector<std::string>& tags) const {
+        if (tags.empty()) {
+            return;
+        }
+        const float pad_x = s(8.0f);
+        const float pad_y = s(3.0f);
+        const float gap_x = s(6.0f);
+        const float rounding = s(5.0f);
+        const float max_x = ImGui::GetCursorScreenPos().x + ImGui::GetContentRegionAvail().x;
+        ImDrawList* dl = ImGui::GetWindowDrawList();
+
+        for (std::size_t i = 0; i < tags.size(); ++i) {
+            const std::string& tag = tags[i];
+            const ImVec2 txt_sz = ImGui::CalcTextSize(tag.c_str());
+            const ImVec2 box_sz(txt_sz.x + 2.0f * pad_x, txt_sz.y + 2.0f * pad_y);
+            if (i > 0) {
+                ImGui::SameLine(0.0f, gap_x);
+                if (ImGui::GetCursorScreenPos().x + box_sz.x > max_x) {
+                    ImGui::NewLine();
+                }
+            }
+            const ImVec2 pos = ImGui::GetCursorScreenPos();
+            dl->AddRectFilled(pos, ImVec2(pos.x + box_sz.x, pos.y + box_sz.y),
+                              to_u32(kPalette.border, 0.40f), rounding);
+            dl->AddRect(pos, ImVec2(pos.x + box_sz.x, pos.y + box_sz.y),
+                        to_u32(kPalette.border, 0.85f), rounding);
+            dl->AddText(ImVec2(pos.x + pad_x, pos.y + pad_y), to_u32(kPalette.text_secondary),
+                        tag.c_str());
+            ImGui::Dummy(box_sz);
+        }
     }
 
     void render_main_menu(const UiFrameState& state, std::vector<UiAction>& out) {
@@ -750,30 +906,35 @@ private:
         ImGui::TextDisabled(
             "Uncapped Vulkan 1.3 (vkforge) pipeline with raw unaccelerated mouse input. Pick a "
             "map, weapon, and drill.");
-        ImGui::Dummy(ImVec2(0.0f, 8.0f));
+        ImGui::Dummy(ImVec2(0.0f, s(8.0f)));
 
-        // Quick Arena & Weapon Loadout bar right on the Dashboard.
+        // Quick Arena & Weapon Loadout bar right on the Dashboard (auto-sizes & wraps cleanly).
         if (state.config != nullptr) {
             AppConfig quick_cfg = *state.config;
             bool quick_changed = false;
-            const float loadout_h = std::round(58.0f * ui_scale_);
-            if (ImGui::BeginChild("##QuickLoadout", ImVec2(0.0f, loadout_h),
-                                  ImGuiChildFlags_Borders, ImGuiWindowFlags_NoScrollbar)) {
-                const float item_h = ImGui::GetFrameHeight();
-                const float top_pad = std::max(0.0f, (loadout_h - item_h) * 0.5f -
-                                                         ImGui::GetStyle().WindowPadding.y);
-                ImGui::SetCursorPosY(ImGui::GetCursorPosY() + top_pad);
+            if (ImGui::BeginChild("##QuickLoadout", ImVec2(0.0f, 0.0f),
+                                  ImGuiChildFlags_Borders | ImGuiChildFlags_AutoResizeY,
+                                  ImGuiWindowFlags_NoScrollbar)) {
+                const float avail_row_w = ImGui::GetContentRegionAvail().x;
+                const float arena_w = std::min(s(235.0f), std::max(s(140.0f), avail_row_w * 0.45f));
+                const float weapon_w =
+                    std::min(s(215.0f), std::max(s(140.0f), avail_row_w * 0.40f));
+                const bool wrap_weapon_row = avail_row_w < s(660.0f);
+
                 ImGui::AlignTextToFramePadding();
                 ImGui::TextDisabled("ARENA");
                 ImGui::SameLine();
-                ImGui::SetNextItemWidth(std::round(235.0f * ui_scale_));
+                ImGui::SetNextItemWidth(arena_w);
+                quick_changed |= combo_named_option("##DashArena", kArenaOptions,
+                                                    quick_cfg.video.selected_arena);
+                if (!wrap_weapon_row) {
+                    ImGui::SameLine(0.0f, s(18.0f));
+                }
                 quick_changed |=
-                    combo_named_option("##DashArena", kArenaOptions, quick_cfg.video.selected_arena);
-                ImGui::SameLine(0.0f, 18.0f * ui_scale_);
-                quick_changed |= ImGui::Checkbox("Show Weapon (V)", &quick_cfg.video.viewmodel_enabled);
+                    ImGui::Checkbox("Show Weapon (V)", &quick_cfg.video.viewmodel_enabled);
                 if (quick_cfg.video.viewmodel_enabled) {
-                    ImGui::SameLine(0.0f, 14.0f * ui_scale_);
-                    ImGui::SetNextItemWidth(std::round(215.0f * ui_scale_));
+                    ImGui::SameLine(0.0f, s(14.0f));
+                    ImGui::SetNextItemWidth(weapon_w);
                     quick_changed |= combo_named_option("##DashWeapon", kWeaponOptions,
                                                         quick_cfg.video.viewmodel_weapon);
                 }
@@ -785,7 +946,7 @@ private:
                 act.updated_config = quick_cfg;
                 out.push_back(std::move(act));
             }
-            ImGui::Dummy(ImVec2(0.0f, 8.0f * ui_scale_));
+            ImGui::Dummy(ImVec2(0.0f, s(8.0f)));
         }
 
         // Featured drills section header with quick link to the full catalog.
@@ -794,76 +955,85 @@ private:
         ImGui::TextUnformatted("Featured Drills");
         pop_font_safe(font_heading_);
         ImGui::SameLine();
-        const float browse_btn_w = std::round(190.0f * ui_scale_);
+        const float browse_btn_w = s(190.0f);
         ImGui::SetCursorPosX(
             std::max(ImGui::GetCursorPosX(),
                      ImGui::GetCursorPosX() + ImGui::GetContentRegionAvail().x - browse_btn_w));
         char browse_lbl[48]{};
         std::snprintf(browse_lbl, sizeof(browse_lbl), "Browse All %zu Drills",
                       state.scenarios.size());
-        if (ImGui::Button(browse_lbl, ImVec2(browse_btn_w, std::round(30.0f * ui_scale_)))) {
+        if (ImGui::Button(browse_lbl, ImVec2(browse_btn_w, s(32.0f)))) {
             emit_nav(out, UiScreen::ScenarioBrowser);
         }
-        ImGui::Dummy(ImVec2(0.0f, 4.0f * ui_scale_));
+        ImGui::Dummy(ImVec2(0.0f, s(4.0f)));
 
         const float avail_w = ImGui::GetContentRegionAvail().x;
-        const int cols = avail_w >= (860.0f * ui_scale_) ? 3 : 2;
-        const float gap = std::round(14.0f * ui_scale_);
+        const int cols = avail_w >= s(860.0f) ? 3 : 2;
+        const std::size_t max_featured = cols == 3 ? 9u : 8u;
+        const float gap = s(14.0f);
         const float card_w =
             (avail_w - gap * static_cast<float>(cols - 1)) / static_cast<float>(cols);
-        const float card_h = std::round(226.0f * ui_scale_);
-        const float btn_h = std::round(34.0f * ui_scale_);
-        const float stats_h = std::round(22.0f * ui_scale_);
-        const float footer_reserve = btn_h + stats_h + std::round(26.0f * ui_scale_);
+        const float card_h = s(248.0f);
+        const float btn_h = s(34.0f);
+        const float pad_y = ImGui::GetStyle().WindowPadding.y;
+        const float stats_h = ImGui::GetTextLineHeight() + s(6.0f);
+        const float footer_reserve = btn_h + stats_h + s(12.0f);
 
         std::size_t idx = 0;
-        for (const ScenarioDefinition& s : state.scenarios) {
+        for (const ScenarioDefinition& sc : state.scenarios) {
             if (idx > 0 && (idx % static_cast<std::size_t>(cols)) != 0) {
                 ImGui::SameLine(0.0f, gap);
             }
-            ImGui::PushID(s.id.c_str());
+            ImGui::PushID(sc.id.c_str());
             const ImVec2 card_pos = ImGui::GetCursorScreenPos();
             if (ImGui::BeginChild("##Card", ImVec2(card_w, card_h), ImGuiChildFlags_Borders,
-                                  ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse)) {
+                                  ImGuiWindowFlags_NoScrollbar |
+                                      ImGuiWindowFlags_NoScrollWithMouse)) {
                 // Mode-colored top accent stripe.
                 ImGui::GetWindowDrawList()->AddRectFilled(
                     ImVec2(card_pos.x + 1.0f, card_pos.y + 1.0f),
-                    ImVec2(card_pos.x + card_w - 1.0f, card_pos.y + std::round(4.5f * ui_scale_)),
-                    mode_accent_u32(s.mode, 0.92f), 4.0f);
+                    ImVec2(card_pos.x + card_w - 1.0f, card_pos.y + s(4.5f)),
+                    mode_accent_u32(sc.mode, 0.92f), 4.0f);
 
-                ImGui::Dummy(ImVec2(0.0f, 4.0f * ui_scale_));
-                render_mode_badge(s.mode);
+                ImGui::Dummy(ImVec2(0.0f, s(2.0f)));
+                render_mode_badge(sc.mode);
+                ImGui::SameLine(0.0f, s(8.0f));
+                ImGui::AlignTextToFramePadding();
                 push_font_safe(font_mono_);
-                ImGui::TextDisabled("%.0fs", static_cast<double>(s.duration_seconds));
+                ImGui::TextDisabled("%.0fs", static_cast<double>(sc.duration_seconds));
                 pop_font_safe(font_mono_);
-                ImGui::Dummy(ImVec2(0.0f, 4.0f * ui_scale_));
 
                 push_font_safe(font_heading_);
-                ImGui::TextUnformatted(s.name.c_str());
+                ImGui::TextWrapped("%s", sc.name.c_str());
                 pop_font_safe(font_heading_);
 
-                // Clip description cleanly inside its own region so long wrapped copy can never
-                // overlap the personal-best telemetry line or Launch button.
-                const float desc_h =
-                    std::max(ImGui::GetTextLineHeight() * 2.0f,
-                             ImGui::GetContentRegionAvail().y - footer_reserve);
+                // Clip description to an integer number of whole text lines so long wrapped copy
+                // never slices a line horizontally or overlaps the stats footer / Launch button.
+                const float line_h = ImGui::GetTextLineHeightWithSpacing();
+                const float avail_desc =
+                    std::max(line_h, ImGui::GetContentRegionAvail().y - footer_reserve);
+                const float whole_lines = std::max(
+                    1.0f, std::floor((avail_desc + ImGui::GetStyle().ItemSpacing.y) / line_h));
+                const float desc_h = std::min(avail_desc, whole_lines * line_h);
                 ImGui::PushStyleColor(ImGuiCol_ChildBg, ImVec4(0.0f, 0.0f, 0.0f, 0.0f));
                 ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0.0f, 0.0f));
                 if (ImGui::BeginChild("##Desc", ImVec2(0.0f, desc_h), 0,
                                       ImGuiWindowFlags_NoScrollbar |
                                           ImGuiWindowFlags_NoScrollWithMouse |
                                           ImGuiWindowFlags_NoInputs)) {
-                    ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(0.68f, 0.74f, 0.83f, 1.0f));
-                    ImGui::TextWrapped("%s", s.description.c_str());
+                    ImGui::PushStyleColor(ImGuiCol_Text, kPalette.text_muted);
+                    ImGui::TextWrapped("%s", sc.description.c_str());
                     ImGui::PopStyleColor();
                 }
                 ImGui::EndChild();
                 ImGui::PopStyleVar();
                 ImGui::PopStyleColor();
 
-                ImGui::SetCursorPosY(card_h - footer_reserve + std::round(6.0f * ui_scale_));
+                const float btn_y = card_h - pad_y - btn_h;
+                const float stats_y = btn_y - stats_h - s(4.0f);
+                ImGui::SetCursorPosY(std::max(ImGui::GetCursorPosY(), stats_y));
                 if (state.stats_store != nullptr) {
-                    const auto agg = state.stats_store->aggregate_for_scenario(s.id);
+                    const auto agg = state.stats_store->aggregate_for_scenario(sc.id);
                     push_font_safe(font_mono_);
                     if (agg.total_runs > 0) {
                         ImGui::TextDisabled("PB %.0f  |  AVG %.0f  |  %u RUNS", agg.best_score,
@@ -874,39 +1044,37 @@ private:
                     pop_font_safe(font_mono_);
                 }
 
-                ImGui::SetCursorPosY(card_h - btn_h - std::round(12.0f * ui_scale_));
-                const ImVec4 acc = mode_accent_color(s.mode);
-                ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(acc.x, acc.y, acc.z, 0.22f));
-                ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(acc.x, acc.y, acc.z, 0.42f));
-                ImGui::PushStyleColor(ImGuiCol_Border, ImVec4(acc.x, acc.y, acc.z, 0.55f));
+                ImGui::SetCursorPosY(std::max(ImGui::GetCursorPosY(), btn_y));
+                push_accent_button(mode_accent_color(sc.mode));
                 if (ImGui::Button("Launch Drill", ImVec2(-1.0f, btn_h))) {
-                    emit_simple(out, UiAction::Type::SelectScenario, s.id);
+                    emit_simple(out, UiAction::Type::SelectScenario, sc.id);
                 }
-                ImGui::PopStyleColor(3);
+                pop_accent_button();
             }
             ImGui::EndChild();
             ImGui::PopID();
             ++idx;
-            if (idx >= 9) {
+            if (idx >= max_featured) {
                 break;
             }
         }
 
-        ImGui::Dummy(ImVec2(0.0f, 18.0f * ui_scale_));
+        ImGui::Dummy(ImVec2(0.0f, s(18.0f)));
         push_font_safe(font_heading_);
         ImGui::TextUnformatted("Starter Playlists");
         pop_font_safe(font_heading_);
         ImGui::Spacing();
 
-        const float pl_row_h = std::round(76.0f * ui_scale_);
-        const float pl_btn_w = std::round(160.0f * ui_scale_);
-        const float pl_btn_h = std::round(36.0f * ui_scale_);
+        const float pl_btn_w = s(160.0f);
+        const float pl_btn_h = s(36.0f);
         for (const PlaylistDefinition& pl : state.playlists) {
             ImGui::PushID(pl.id.c_str());
-            if (ImGui::BeginChild("##PlRow", ImVec2(0.0f, pl_row_h), ImGuiChildFlags_Borders,
-                                  ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse)) {
+            if (ImGui::BeginChild("##PlRow", ImVec2(0.0f, 0.0f),
+                                  ImGuiChildFlags_Borders | ImGuiChildFlags_AutoResizeY,
+                                  ImGuiWindowFlags_NoScrollbar |
+                                      ImGuiWindowFlags_NoScrollWithMouse)) {
                 const float text_w =
-                    std::max(120.0f, ImGui::GetContentRegionAvail().x - pl_btn_w - 18.0f * ui_scale_);
+                    std::max(s(140.0f), ImGui::GetContentRegionAvail().x - pl_btn_w - s(18.0f));
                 ImGui::BeginGroup();
                 push_font_safe(font_heading_);
                 ImGui::TextUnformatted(pl.name.c_str());
@@ -917,22 +1085,24 @@ private:
                 ImGui::PopTextWrapPos();
                 ImGui::EndGroup();
 
+                const float group_h = ImGui::GetItemRectSize().y;
                 ImGui::SameLine();
                 ImGui::SetCursorPosX(
                     std::max(ImGui::GetCursorPosX(),
                              ImGui::GetCursorPosX() + ImGui::GetContentRegionAvail().x - pl_btn_w));
-                ImGui::SetCursorPosY((pl_row_h - pl_btn_h) * 0.5f);
-                ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.13f, 0.83f, 0.93f, 0.22f));
-                ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0.13f, 0.83f, 0.93f, 0.40f));
+                if (group_h > pl_btn_h) {
+                    ImGui::SetCursorPosY(ImGui::GetCursorPosY() + (group_h - pl_btn_h) * 0.5f);
+                }
+                push_accent_button(kPalette.cyan);
                 if (ImGui::Button("Start Playlist", ImVec2(pl_btn_w, pl_btn_h))) {
                     emit_simple(out, UiAction::Type::StartPlaylist, pl.id);
                 }
-                ImGui::PopStyleColor(2);
+                pop_accent_button();
             }
             ImGui::EndChild();
             ImGui::PopID();
         }
-        ImGui::Dummy(ImVec2(0.0f, 16.0f * ui_scale_));
+        ImGui::Dummy(ImVec2(0.0f, s(16.0f)));
 
         end_app_shell();
     }
@@ -950,21 +1120,28 @@ private:
         if (ImGui::BeginTabBar("##BrowserTabs")) {
             if (ImGui::BeginTabItem("Scenarios")) {
                 ImGui::Spacing();
-                ImGui::SetNextItemWidth(320.0f);
+                const float filter_avail_w = ImGui::GetContentRegionAvail().x;
+                const float search_w =
+                    std::min(s(320.0f), std::max(s(180.0f), filter_avail_w * 0.42f));
+                ImGui::SetNextItemWidth(search_w);
                 ImGui::InputTextWithHint("##Search", "Search name, tag, or description...",
                                          search_buffer_.data(), search_buffer_.size());
-                ImGui::SameLine();
+
+                const bool wrap_filters = filter_avail_w < s(780.0f);
+                if (!wrap_filters) {
+                    ImGui::SameLine();
+                }
 
                 const auto mode_pill = [&](const char* label, std::optional<ScenarioMode> m) {
                     const bool selected = (mode_filter_ == m);
                     if (selected) {
-                        ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.13f, 0.83f, 0.93f, 0.34f));
+                        push_accent_button(m.has_value() ? mode_accent_color(*m) : kPalette.cyan);
                     }
                     if (ImGui::Button(label)) {
                         mode_filter_ = m;
                     }
                     if (selected) {
-                        ImGui::PopStyleColor();
+                        pop_accent_button();
                     }
                     ImGui::SameLine();
                 };
@@ -980,116 +1157,116 @@ private:
 
                 const float list_w = ImGui::GetContentRegionAvail().x * 0.44f;
                 const std::string_view query(search_buffer_.data());
+                std::vector<const ScenarioDefinition*> filtered;
+                filtered.reserve(state.scenarios.size());
                 const ScenarioDefinition* selected_scenario = nullptr;
+                for (const ScenarioDefinition& sc : state.scenarios) {
+                    if (ui::matches_scenario_filter(sc, query, mode_filter_)) {
+                        filtered.push_back(&sc);
+                        if (selected_scenario_id_ == sc.id) {
+                            selected_scenario = &sc;
+                        }
+                    }
+                }
+                // Auto-select first matching scenario whenever the active filter hides the old one.
+                if (selected_scenario == nullptr && !filtered.empty()) {
+                    selected_scenario = filtered.front();
+                    selected_scenario_id_ = selected_scenario->id;
+                }
 
                 if (ImGui::BeginChild("##ScenarioList", ImVec2(list_w, 0.0f),
                                       ImGuiChildFlags_Borders)) {
-                    for (const ScenarioDefinition& s : state.scenarios) {
-                        if (!ui::matches_scenario_filter(s, query, mode_filter_)) {
-                            continue;
-                        }
-                        if (selected_scenario_id_.empty()) {
-                            selected_scenario_id_ = s.id;
-                        }
-                        const bool is_sel = (selected_scenario_id_ == s.id);
-                        if (is_sel) {
-                            selected_scenario = &s;
-                        }
-                        ImGui::PushID(s.id.c_str());
-                        const float row_h = std::round(38.0f * ui_scale_);
+                    for (const ScenarioDefinition* sp : filtered) {
+                        const ScenarioDefinition& sc = *sp;
+                        const bool is_sel = (selected_scenario_id_ == sc.id);
+                        ImGui::PushID(sc.id.c_str());
+                        const float row_h = s(38.0f);
                         if (ImGui::Selectable("##row", is_sel, 0, ImVec2(0.0f, row_h))) {
-                            selected_scenario_id_ = s.id;
-                            selected_scenario = &s;
+                            selected_scenario_id_ = sc.id;
+                            selected_scenario = &sc;
                         }
                         const ImVec2 row_min = ImGui::GetItemRectMin();
                         const ImVec2 row_max = ImGui::GetItemRectMax();
                         const float row_mid_y = (row_min.y + row_max.y) * 0.5f;
                         ImDrawList* dl = ImGui::GetWindowDrawList();
 
-                        // Vector mode dot avoids non-ASCII glyphs unsupported by default font
-                        // atlases and stays vertically centered inside the highlight box.
                         const float dot_radius = 4.5f * ui_scale_;
-                        const float dot_cx = row_min.x + 12.0f * ui_scale_ + dot_radius;
+                        const float dot_cx = row_min.x + s(12.0f) + dot_radius;
                         dl->AddCircleFilled(ImVec2(dot_cx, row_mid_y), dot_radius,
-                                            mode_accent_u32(s.mode, 1.0f), 16);
+                                            mode_accent_u32(sc.mode, 1.0f), 16);
 
                         char dur_buf[24]{};
                         std::snprintf(dur_buf, sizeof(dur_buf), "%.0fs",
-                                      static_cast<double>(s.duration_seconds));
+                                      static_cast<double>(sc.duration_seconds));
                         ImFont* mono = font_mono_ != nullptr ? font_mono_ : ImGui::GetFont();
                         const float mono_sz = mono->FontSize;
                         const ImVec2 dur_sz = mono->CalcTextSizeA(
                             mono_sz, std::numeric_limits<float>::max(), 0.0f, dur_buf);
-                        const float dur_x = row_max.x - 12.0f * ui_scale_ - dur_sz.x;
+                        const float dur_x = row_max.x - s(12.0f) - dur_sz.x;
                         const float dur_y = row_mid_y - dur_sz.y * 0.5f;
                         dl->AddText(mono, mono_sz, ImVec2(dur_x, dur_y),
                                     ImGui::GetColorU32(ImGuiCol_TextDisabled), dur_buf);
 
                         ImFont* body = font_body_ != nullptr ? font_body_ : ImGui::GetFont();
                         const float body_sz = body->FontSize;
-                        const float label_x = dot_cx + dot_radius + 10.0f * ui_scale_;
+                        const float label_x = dot_cx + dot_radius + s(10.0f);
                         const float label_y = row_mid_y - body_sz * 0.5f;
                         const ImVec4 label_clip(label_x, row_min.y,
-                                                std::max(label_x, dur_x - 8.0f * ui_scale_),
-                                                row_max.y);
+                                                std::max(label_x, dur_x - s(8.0f)), row_max.y);
                         dl->AddText(body, body_sz, ImVec2(label_x, label_y),
-                                    ImGui::GetColorU32(ImGuiCol_Text), s.name.c_str(), nullptr,
+                                    ImGui::GetColorU32(ImGuiCol_Text), sc.name.c_str(), nullptr,
                                     0.0f, &label_clip);
                         ImGui::PopID();
                     }
                 }
                 ImGui::EndChild();
 
-                ImGui::SameLine(0.0f, 14.0f);
+                ImGui::SameLine(0.0f, s(14.0f));
                 if (ImGui::BeginChild("##ScenarioDetail", ImVec2(0.0f, 0.0f),
                                       ImGuiChildFlags_Borders)) {
                     if (selected_scenario != nullptr) {
                         render_mode_badge(selected_scenario->mode);
+                        ImGui::SameLine(0.0f, s(10.0f));
+                        ImGui::AlignTextToFramePadding();
                         push_font_safe(font_mono_);
                         ImGui::TextDisabled(
                             "DURATION %.0fs",
                             static_cast<double>(selected_scenario->duration_seconds));
                         pop_font_safe(font_mono_);
-                        ImGui::Dummy(ImVec2(0.0f, 6.0f));
+                        ImGui::Dummy(ImVec2(0.0f, s(6.0f)));
 
                         push_font_safe(font_title_);
-                        ImGui::TextUnformatted(selected_scenario->name.c_str());
+                        ImGui::TextWrapped("%s", selected_scenario->name.c_str());
                         pop_font_safe(font_title_);
                         ImGui::TextWrapped("%s", selected_scenario->description.c_str());
 
                         if (!selected_scenario->tags.empty()) {
                             ImGui::Spacing();
-                            for (const std::string& tag : selected_scenario->tags) {
-                                ImGui::SmallButton(tag.c_str());
-                                ImGui::SameLine();
-                            }
-                            ImGui::NewLine();
+                            render_tag_pills(selected_scenario->tags);
                         }
 
                         if (state.stats_store != nullptr) {
                             const auto agg =
                                 state.stats_store->aggregate_for_scenario(selected_scenario->id);
+                            const std::string best_ttk_str = format_ttk(agg.best_ttk_ms);
                             ImGui::Spacing();
                             ImGui::Separator();
                             ImGui::Spacing();
                             push_font_safe(font_mono_);
                             ImGui::Text("RUNS %-4u   BEST %-8.1f   AVG %-8.1f", agg.total_runs,
                                         agg.best_score, agg.average_score);
-                            ImGui::Text("BEST ACC %.1f%%   |   BEST TTK %.0f ms",
+                            ImGui::Text("BEST ACC %.1f%%   |   BEST TTK %s",
                                         static_cast<double>(agg.best_accuracy_percent),
-                                        static_cast<double>(agg.best_ttk_ms));
+                                        best_ttk_str.c_str());
                             pop_font_safe(font_mono_);
                         }
 
-                        ImGui::Dummy(ImVec2(0.0f, 16.0f));
-                        const ImVec4 acc = mode_accent_color(selected_scenario->mode);
-                        ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(acc.x, acc.y, acc.z, 0.28f));
-                        ImGui::PushStyleColor(ImGuiCol_ButtonHovered,
-                                              ImVec4(acc.x, acc.y, acc.z, 0.48f));
-                        if (ImGui::Button("Play Scenario", ImVec2(220.0f, 44.0f))) {
+                        ImGui::Dummy(ImVec2(0.0f, s(16.0f)));
+                        push_accent_button(mode_accent_color(selected_scenario->mode));
+                        if (ImGui::Button("Play Scenario", ImVec2(s(220.0f), s(44.0f)))) {
                             emit_simple(out, UiAction::Type::SelectScenario, selected_scenario->id);
                         }
-                        ImGui::PopStyleColor(2);
+                        pop_accent_button();
                     } else {
                         ImGui::TextDisabled("No scenarios match the current filter.");
                     }
@@ -1114,15 +1291,17 @@ private:
                         ImGui::TextWrapped("%s", pl.description.c_str());
                         ImGui::Spacing();
                         for (const PlaylistEntry& entry : pl.entries) {
-                            ImGui::BulletText("%s (x%u)", entry.scenario_id.c_str(),
-                                              entry.play_count);
+                            const std::string_view display_name =
+                                scenario_name_or_id(state.scenarios, entry.scenario_id);
+                            ImGui::BulletText("%.*s (x%u)", static_cast<int>(display_name.size()),
+                                              display_name.data(), entry.play_count);
                         }
                         ImGui::Spacing();
-                        if (ImGui::Button("Start Playlist",
-                                          ImVec2(std::round(176.0f * ui_scale_),
-                                                 std::round(36.0f * ui_scale_)))) {
+                        push_accent_button(kPalette.cyan);
+                        if (ImGui::Button("Start Playlist", ImVec2(s(176.0f), s(36.0f)))) {
                             emit_simple(out, UiAction::Type::StartPlaylist, pl.id);
                         }
+                        pop_accent_button();
                     }
                     ImGui::EndChild();
                     ImGui::Spacing();
@@ -1139,13 +1318,16 @@ private:
     void render_playlist_runner(const UiFrameState& state, std::vector<UiAction>& out) {
         const ImGuiViewport* vp = ImGui::GetMainViewport();
         ImGui::SetNextWindowPos(vp->GetCenter(), ImGuiCond_Always, ImVec2(0.5f, 0.5f));
-        ImGui::SetNextWindowSize(ImVec2(480.0f, 260.0f));
-        if (!ImGui::Begin("Playlist Progress", nullptr,
-                          ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoCollapse |
+        ImGui::SetNextWindowSizeConstraints(ImVec2(s(440.0f), 0.0f),
+                                            ImVec2(s(540.0f), vp->Size.y * 0.85f));
+        if (!ImGui::Begin("##PlaylistProgress", nullptr,
+                          ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_AlwaysAutoResize |
+                              ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoCollapse |
                               ImGuiWindowFlags_NoSavedSettings)) {
             ImGui::End();
             return;
         }
+        ImGui::TextDisabled("PLAYLIST");
         if (state.playlist_state != nullptr && state.playlist_state->active) {
             const PlaylistRunState& ps = *state.playlist_state;
             push_font_safe(font_heading_);
@@ -1156,12 +1338,14 @@ private:
                         ps.current_repeat + 1, std::max(1u, ps.total_repeats));
             pop_font_safe(font_mono_);
             ImGui::Spacing();
-            if (ImGui::Button("Start / Next Drill", ImVec2(200.0f, 40.0f))) {
+            push_accent_button(kPalette.cyan);
+            if (ImGui::Button("Start / Next Drill", ImVec2(s(200.0f), s(40.0f)))) {
                 emit_simple(out, UiAction::Type::AdvancePlaylist);
             }
+            pop_accent_button();
             ImGui::SameLine();
         }
-        if (ImGui::Button("Back to Menu", ImVec2(140.0f, 40.0f))) {
+        if (ImGui::Button("Back to Menu", ImVec2(s(140.0f), s(40.0f)))) {
             emit_simple(out, UiAction::Type::AbortToMenu);
         }
         ImGui::End();
@@ -1184,14 +1368,15 @@ private:
             ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_AlwaysAutoResize |
             ImGuiWindowFlags_NoInputs | ImGuiWindowFlags_NoNav | ImGuiWindowFlags_NoSavedSettings;
 
+        float top_pill_bottom_y = vp->Pos.y + s(18.0f);
         // Top-center glass telemetry pill with JetBrains Mono KPIs.
         if (state.live_metrics != nullptr) {
             const LiveMetrics& m = *state.live_metrics;
-            ImGui::SetNextWindowPos(ImVec2(vp->Pos.x + vp->Size.x * 0.5f, vp->Pos.y + 18.0f),
+            ImGui::SetNextWindowPos(ImVec2(vp->Pos.x + vp->Size.x * 0.5f, vp->Pos.y + s(18.0f)),
                                     ImGuiCond_Always, ImVec2(0.5f, 0.0f));
             ImGui::SetNextWindowBgAlpha(0.78f);
-            ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(22.0f, 10.0f));
-            ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 14.0f);
+            ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(s(22.0f), s(10.0f)));
+            ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, s(14.0f));
             if (ImGui::Begin("##HudTopPill", nullptr, kHudFlags)) {
                 const auto metric_col = [&](const char* label, const char* value,
                                             const ImVec4& col) {
@@ -1216,38 +1401,60 @@ private:
                 char kills_buf[32]{};
                 std::snprintf(kills_buf, sizeof(kills_buf), "%u", m.kills);
 
-                metric_col("TIME", timer.c_str(), ImVec4(0.13f, 0.83f, 0.93f, 1.0f));
-                ImGui::SameLine(0.0f, 28.0f);
-                metric_col("SCORE", score_buf, ImVec4(0.96f, 0.98f, 1.0f, 1.0f));
-                ImGui::SameLine(0.0f, 28.0f);
+                const float col_gap = s(28.0f);
+                metric_col("TIME", timer.c_str(), kPalette.cyan);
+                ImGui::SameLine(0.0f, col_gap);
+                metric_col("SCORE", score_buf, kPalette.text_primary);
+                ImGui::SameLine(0.0f, col_gap);
                 metric_col(m.mode == ScenarioMode::Tracking ? "ToT" : "ACC", acc_buf,
-                           acc_val >= 85.0f ? ImVec4(0.06f, 0.85f, 0.58f, 1.0f)
-                                            : ImVec4(0.86f, 0.92f, 0.98f, 1.0f));
+                           acc_val >= 85.0f ? kPalette.mint : kPalette.text_secondary);
                 if (m.mode != ScenarioMode::Tracking) {
-                    ImGui::SameLine(0.0f, 28.0f);
-                    metric_col("KILLS", kills_buf, ImVec4(0.98f, 0.62f, 0.30f, 1.0f));
+                    ImGui::SameLine(0.0f, col_gap);
+                    metric_col("KILLS", kills_buf, kPalette.coral);
                 }
+                top_pill_bottom_y = ImGui::GetWindowPos().y + ImGui::GetWindowSize().y;
             }
             ImGui::End();
             ImGui::PopStyleVar(2);
+
+            // Active playlist progress pill (top-left) when running a playlist.
+            if (state.playlist_state != nullptr && state.playlist_state->active) {
+                const PlaylistRunState& ps = *state.playlist_state;
+                ImGui::SetNextWindowPos(ImVec2(vp->Pos.x + s(18.0f), vp->Pos.y + s(18.0f)),
+                                        ImGuiCond_Always, ImVec2(0.0f, 0.0f));
+                ImGui::SetNextWindowBgAlpha(0.72f);
+                ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(s(14.0f), s(8.0f)));
+                if (ImGui::Begin("##PlaylistBadge", nullptr, kHudFlags)) {
+                    ImGui::TextDisabled("%s", ps.playlist_name.c_str());
+                    push_font_safe(font_mono_);
+                    ImGui::TextColored(kPalette.cyan, "DRILL %zu/%zu  (RUN %u/%u)",
+                                       ps.entry_index + 1, ps.total_entries, ps.current_repeat + 1,
+                                       std::max(1u, ps.total_repeats));
+                    pop_font_safe(font_mono_);
+                }
+                ImGui::End();
+                ImGui::PopStyleVar();
+            }
 
             // Center countdown badge during Countdown phase.
             if (m.phase == RunPhase::Countdown && m.countdown_remaining_s > 0.0f) {
                 const int val = static_cast<int>(std::ceil(m.countdown_remaining_s));
                 char buf[16]{};
                 std::snprintf(buf, sizeof(buf), "%d", val);
-                bg_draw->AddCircleFilled(ImVec2(center.x, center.y - 84.0f), 34.0f,
-                                         IM_COL32(10, 14, 22, 185), 32);
-                bg_draw->AddCircle(ImVec2(center.x, center.y - 84.0f), 34.0f,
-                                   IM_COL32(34, 211, 238, 220), 32, 2.0f);
+                const float cd_offset = s(84.0f);
+                const float cd_radius = s(34.0f);
+                bg_draw->AddCircleFilled(ImVec2(center.x, center.y - cd_offset), cd_radius,
+                                         to_u32(kPalette.sidebar_bg, 0.78f), 32);
+                bg_draw->AddCircle(ImVec2(center.x, center.y - cd_offset), cd_radius,
+                                   to_u32(kPalette.cyan, 0.88f), 32, std::max(2.0f, s(2.0f)));
 
-                ImGui::SetNextWindowPos(ImVec2(center.x, center.y - 84.0f), ImGuiCond_Always,
+                ImGui::SetNextWindowPos(ImVec2(center.x, center.y - cd_offset), ImGuiCond_Always,
                                         ImVec2(0.5f, 0.5f));
                 ImGui::SetNextWindowBgAlpha(0.0f);
                 ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0.0f);
                 if (ImGui::Begin("##Countdown", nullptr, kHudFlags)) {
                     push_font_safe(font_title_);
-                    ImGui::TextColored(ImVec4(0.13f, 0.83f, 0.93f, 1.0f), "%s", buf);
+                    ImGui::TextColored(kPalette.cyan, "%s", buf);
                     pop_font_safe(font_title_);
                 }
                 ImGui::End();
@@ -1257,13 +1464,13 @@ private:
             // Optional magazine/reload indicator.
             if (m.magazine_capacity > 0u) {
                 ImGui::SetNextWindowPos(
-                    ImVec2(vp->Pos.x + vp->Size.x * 0.5f, vp->Pos.y + vp->Size.y - 42.0f),
+                    ImVec2(vp->Pos.x + vp->Size.x * 0.5f, vp->Pos.y + vp->Size.y - s(42.0f)),
                     ImGuiCond_Always, ImVec2(0.5f, 1.0f));
                 ImGui::SetNextWindowBgAlpha(0.75f);
                 if (ImGui::Begin("##AmmoPill", nullptr, kHudFlags)) {
                     push_font_safe(font_mono_);
                     if (m.reloading) {
-                        ImGui::TextColored(ImVec4(0.98f, 0.78f, 0.22f, 1.0f), "RELOADING...");
+                        ImGui::TextColored(kPalette.amber, "RELOADING...");
                     } else {
                         ImGui::Text("AMMO %u / %u", m.ammo_in_magazine, m.magazine_capacity);
                     }
@@ -1273,27 +1480,33 @@ private:
             }
         }
 
-        // Top-right monospace performance telemetry pill.
+        // Top-right monospace performance telemetry pill (drops below top pill on narrow screens).
         const bool show_fps = state.config == nullptr || state.config->video.show_fps_overlay;
         const bool show_graph = state.config != nullptr && state.config->video.show_frametime_graph;
         if (state.timing != nullptr && (show_fps || show_graph)) {
-            ImGui::SetNextWindowPos(ImVec2(vp->Pos.x + vp->Size.x - 18.0f, vp->Pos.y + 18.0f),
+            const float perf_y =
+                vp->Size.x < s(960.0f) ? (top_pill_bottom_y + s(8.0f)) : (vp->Pos.y + s(18.0f));
+            ImGui::SetNextWindowPos(ImVec2(vp->Pos.x + vp->Size.x - s(18.0f), perf_y),
                                     ImGuiCond_Always, ImVec2(1.0f, 0.0f));
             ImGui::SetNextWindowBgAlpha(0.72f);
-            ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(14.0f, 8.0f));
+            ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(s(14.0f), s(8.0f)));
             if (ImGui::Begin("##PerfBadge", nullptr, kHudFlags)) {
-                push_font_safe(font_mono_);
-                ImGui::TextColored(ImVec4(0.06f, 0.85f, 0.58f, 1.0f), "%.0f FPS",
-                                   static_cast<double>(state.timing->fps_instant));
-                ImGui::SameLine();
-                ImGui::TextDisabled("|  %.2f ms", static_cast<double>(state.timing->frame_time_ms));
-                pop_font_safe(font_mono_);
+                if (show_fps) {
+                    push_font_safe(font_mono_);
+                    ImGui::TextColored(kPalette.mint, "%.0f FPS",
+                                       static_cast<double>(state.timing->fps_instant));
+                    ImGui::SameLine();
+                    ImGui::TextDisabled("|  %.2f ms",
+                                        static_cast<double>(state.timing->frame_time_ms));
+                    pop_font_safe(font_mono_);
+                }
                 if (show_graph && frame_history_.count() > 1) {
                     const ImVec2 p = ImGui::GetCursorScreenPos();
-                    const ImVec2 sz(176.0f, 46.0f);
+                    const ImVec2 sz(s(176.0f), s(46.0f));
                     const auto samples = frame_history_.ordered_samples();
                     draw_sparkline(ImGui::GetWindowDrawList(), p, sz, samples,
-                                   IM_COL32(34, 211, 238, 240), IM_COL32(12, 16, 24, 225));
+                                   to_u32(kPalette.cyan, 0.94f), to_u32(kPalette.chart_bg),
+                                   ui_scale_);
                     ImGui::Dummy(sz);
                 }
             }
@@ -1303,13 +1516,16 @@ private:
 
         // Subtle bottom-left control hints while in active HUD.
         if (state.screen == UiScreen::InGameHud) {
-            ImGui::SetNextWindowPos(ImVec2(vp->Pos.x + 18.0f, vp->Pos.y + vp->Size.y - 18.0f),
+            const bool has_magazine = state.active_scenario != nullptr &&
+                                      state.active_scenario->weapon.magazine_size > 0u;
+            ImGui::SetNextWindowPos(ImVec2(vp->Pos.x + s(18.0f), vp->Pos.y + vp->Size.y - s(18.0f)),
                                     ImGuiCond_Always, ImVec2(0.0f, 1.0f));
             ImGui::SetNextWindowBgAlpha(0.45f);
-            ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(12.0f, 6.0f));
+            ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(s(12.0f), s(6.0f)));
             if (ImGui::Begin("##HudHints", nullptr, kHudFlags)) {
                 push_font_safe(font_mono_);
-                ImGui::TextDisabled("ESC Pause  |  R Restart  |  V Weapon");
+                ImGui::TextDisabled(has_magazine ? "ESC Pause  |  R Reload  |  V Weapon"
+                                                 : "ESC Pause  |  R Restart  |  V Weapon");
                 pop_font_safe(font_mono_);
             }
             ImGui::End();
@@ -1317,35 +1533,50 @@ private:
         }
     }
 
-    void render_pause_overlay(const UiFrameState& state, std::vector<UiAction>& out) {
+    void render_modal_backdrop(float alpha) const {
         const ImGuiViewport* vp = ImGui::GetMainViewport();
-        ImGui::GetBackgroundDrawList()->AddRectFilled(
-            vp->Pos, ImVec2(vp->Pos.x + vp->Size.x, vp->Pos.y + vp->Size.y),
-            IM_COL32(6, 9, 15, 175));
+        ImGui::SetNextWindowPos(vp->Pos, ImGuiCond_Always);
+        ImGui::SetNextWindowSize(vp->Size, ImGuiCond_Always);
+        ImGui::PushStyleColor(ImGuiCol_WindowBg, with_alpha(kPalette.backdrop, alpha));
+        ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 0.0f);
+        ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0.0f);
+        constexpr ImGuiWindowFlags kBackdropFlags =
+            ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoInputs |
+            ImGuiWindowFlags_NoNav | ImGuiWindowFlags_NoSavedSettings |
+            ImGuiWindowFlags_NoFocusOnAppearing;
+        ImGui::Begin("##ModalBackdrop", nullptr, kBackdropFlags);
+        ImGui::End();
+        ImGui::PopStyleVar(2);
+        ImGui::PopStyleColor();
+    }
+
+    void render_pause_overlay(const UiFrameState& state, std::vector<UiAction>& out) {
+        render_modal_backdrop(0.70f);
+        const ImGuiViewport* vp = ImGui::GetMainViewport();
 
         ImGui::SetNextWindowPos(vp->GetCenter(), ImGuiCond_Always, ImVec2(0.5f, 0.5f));
-        ImGui::SetNextWindowSizeConstraints(ImVec2(std::round(390.0f * ui_scale_), 0.0f),
-                                            ImVec2(std::round(440.0f * ui_scale_),
-                                                   vp->Size.y * 0.85f));
-        if (!ImGui::Begin("Paused", nullptr,
-                          ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoCollapse |
+        ImGui::SetNextWindowSizeConstraints(ImVec2(s(390.0f), 0.0f),
+                                            ImVec2(s(450.0f), vp->Size.y * 0.85f));
+        if (!ImGui::Begin("##PausedModal", nullptr,
+                          ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_AlwaysAutoResize |
+                              ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoCollapse |
                               ImGuiWindowFlags_NoSavedSettings)) {
             ImGui::End();
             return;
         }
+        ImGui::TextDisabled("PAUSED");
         if (state.active_scenario != nullptr) {
             push_font_safe(font_heading_);
-            ImGui::TextUnformatted(state.active_scenario->name.c_str());
+            ImGui::TextWrapped("%s", state.active_scenario->name.c_str());
             pop_font_safe(font_heading_);
             ImGui::Spacing();
         }
-        const float btn_h = std::round(40.0f * ui_scale_);
-        ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.13f, 0.83f, 0.93f, 0.30f));
-        ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(0.13f, 0.83f, 0.93f, 0.50f));
+        const float btn_h = s(40.0f);
+        push_accent_button(kPalette.cyan);
         if (ImGui::Button("Resume  (Esc)", ImVec2(-1.0f, btn_h))) {
             emit_simple(out, UiAction::Type::ResumeRun);
         }
-        ImGui::PopStyleColor(2);
+        pop_accent_button();
         if (ImGui::Button("Restart Drill  (R)", ImVec2(-1.0f, btn_h))) {
             emit_simple(out, UiAction::Type::RestartRun);
         }
@@ -1388,46 +1619,72 @@ private:
     }
 
     void render_post_run_summary(const UiFrameState& state, std::vector<UiAction>& out) {
+        render_modal_backdrop(0.66f);
         const ImGuiViewport* vp = ImGui::GetMainViewport();
-        ImGui::GetBackgroundDrawList()->AddRectFilled(
-            vp->Pos, ImVec2(vp->Pos.x + vp->Size.x, vp->Pos.y + vp->Size.y),
-            IM_COL32(6, 9, 15, 165));
 
+        const float max_modal_w = std::min(vp->Size.x - s(40.0f), s(640.0f));
+        const float min_modal_w = std::min(max_modal_w, s(480.0f));
         ImGui::SetNextWindowPos(vp->GetCenter(), ImGuiCond_Always, ImVec2(0.5f, 0.5f));
-        ImGui::SetNextWindowSize(ImVec2(580.0f, 455.0f));
-        if (!ImGui::Begin("Run Complete", nullptr,
-                          ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoCollapse |
+        ImGui::SetNextWindowSizeConstraints(ImVec2(min_modal_w, 0.0f),
+                                            ImVec2(max_modal_w, vp->Size.y * 0.88f));
+        if (!ImGui::Begin("##RunCompleteModal", nullptr,
+                          ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_AlwaysAutoResize |
+                              ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoCollapse |
                               ImGuiWindowFlags_NoSavedSettings)) {
             ImGui::End();
             return;
         }
 
+        ImGui::TextDisabled("RUN COMPLETE");
+        if (state.playlist_state != nullptr && state.playlist_state->active) {
+            const PlaylistRunState& ps = *state.playlist_state;
+            ImGui::SameLine(0.0f, s(12.0f));
+            push_font_safe(font_mono_);
+            ImGui::TextColored(kPalette.cyan, "%s  |  Drill %zu/%zu (Run %u/%u)",
+                               ps.playlist_name.c_str(), ps.entry_index + 1, ps.total_entries,
+                               ps.current_repeat + 1, std::max(1u, ps.total_repeats));
+            pop_font_safe(font_mono_);
+        }
+        ImGui::Spacing();
+
         if (state.post_run_summary != nullptr) {
             const RunSummary& r = *state.post_run_summary;
             render_mode_badge(r.mode);
-            ImGui::NewLine();
+            ImGui::Spacing();
             push_font_safe(font_title_);
-            ImGui::TextUnformatted(r.scenario_name.c_str());
+            ImGui::TextWrapped("%s", r.scenario_name.c_str());
             pop_font_safe(font_title_);
 
             bool is_new_pb = false;
             std::vector<float> recent_scores;
             if (state.stats_store != nullptr) {
-                const auto agg = state.stats_store->aggregate_for_scenario(r.scenario_id);
-                is_new_pb = (agg.total_runs <= 1u) || (r.final_score >= agg.best_score - 1.0e-3);
-                const auto runs = state.stats_store->query_runs(r.scenario_id, 25);
-                recent_scores.reserve(runs.size());
-                for (const RunSummary& prev : runs) {
-                    recent_scores.push_back(static_cast<float>(prev.final_score));
+                const auto all_runs = state.stats_store->query_runs(r.scenario_id, 10000);
+                double prior_best = 0.0;
+                bool had_prior = false;
+                if (all_runs.size() > 1u) {
+                    for (std::size_t i = 0; i + 1u < all_runs.size(); ++i) {
+                        if (!had_prior || all_runs[i].final_score > prior_best) {
+                            prior_best = all_runs[i].final_score;
+                            had_prior = true;
+                        }
+                    }
+                }
+                is_new_pb =
+                    (r.final_score > 0.0) && (!had_prior || r.final_score > prior_best + 1.0e-3);
+
+                const std::size_t start = all_runs.size() > 25u ? all_runs.size() - 25u : 0u;
+                recent_scores.reserve(all_runs.size() - start);
+                for (std::size_t i = start; i < all_runs.size(); ++i) {
+                    recent_scores.push_back(static_cast<float>(all_runs[i].final_score));
                 }
             }
 
             push_font_safe(font_mono_large_);
-            ImGui::TextColored(ImVec4(0.13f, 0.83f, 0.93f, 1.0f), "SCORE  %.1f", r.final_score);
+            ImGui::TextColored(kPalette.cyan, "SCORE  %.1f", r.final_score);
             pop_font_safe(font_mono_large_);
             if (is_new_pb) {
                 ImGui::SameLine();
-                ImGui::TextColored(ImVec4(0.06f, 0.85f, 0.58f, 1.0f), "   NEW PERSONAL BEST!");
+                ImGui::TextColored(kPalette.mint, "   NEW PERSONAL BEST!");
             }
             ImGui::Separator();
             ImGui::Spacing();
@@ -1437,9 +1694,10 @@ private:
                 ImGui::Text("Time on Target: %.1f%%",
                             static_cast<double>(r.time_on_target_percent));
             } else {
-                ImGui::Text("Accuracy: %.1f%% (%u/%u)   |   Kills: %u   |   Avg TTK: %.0f ms",
-                            static_cast<double>(r.accuracy_percent), r.shots_hit, r.shots_fired,
-                            r.kills, static_cast<double>(r.average_ttk_ms));
+                const std::string ttk_str = format_ttk(r.average_ttk_ms);
+                ImGui::TextWrapped("Accuracy: %.1f%% (%u/%u)   |   Kills: %u   |   Avg TTK: %s",
+                                   static_cast<double>(r.accuracy_percent), r.shots_hit,
+                                   r.shots_fired, r.kills, ttk_str.c_str());
             }
             ImGui::TextDisabled("cm/360: %.1f   |   FOV: %.1f deg",
                                 static_cast<double>(r.cm_per_360),
@@ -1450,27 +1708,37 @@ private:
                 ImGui::Spacing();
                 ImGui::TextDisabled("Recent Score Trend (%zu runs)", recent_scores.size());
                 const ImVec2 p = ImGui::GetCursorScreenPos();
-                const ImVec2 sz(ImGui::GetContentRegionAvail().x, 112.0f);
+                const ImVec2 sz(ImGui::GetContentRegionAvail().x, s(112.0f));
                 draw_sparkline(ImGui::GetWindowDrawList(), p, sz, recent_scores,
-                               IM_COL32(16, 210, 145, 255), IM_COL32(12, 16, 24, 235));
+                               to_u32(kPalette.mint), to_u32(kPalette.chart_bg), ui_scale_);
                 ImGui::Dummy(sz);
             }
         }
 
         ImGui::Spacing();
-        ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.13f, 0.83f, 0.93f, 0.28f));
-        if (ImGui::Button("Play Again", ImVec2(165.0f, 40.0f))) {
+        const bool in_playlist = state.playlist_state != nullptr && state.playlist_state->active;
+        const int btn_count = in_playlist ? 3 : 2;
+        const float btn_gap = ImGui::GetStyle().ItemSpacing.x;
+        const float btn_w = std::max(s(120.0f), (ImGui::GetContentRegionAvail().x -
+                                                 btn_gap * static_cast<float>(btn_count - 1)) /
+                                                    static_cast<float>(btn_count));
+        const float btn_h = s(40.0f);
+
+        push_accent_button(kPalette.cyan);
+        if (ImGui::Button("Play Again", ImVec2(btn_w, btn_h))) {
             emit_simple(out, UiAction::Type::RestartRun);
         }
-        ImGui::PopStyleColor();
-        if (state.playlist_state != nullptr && state.playlist_state->active) {
+        pop_accent_button();
+        if (in_playlist) {
             ImGui::SameLine();
-            if (ImGui::Button("Next in Playlist", ImVec2(170.0f, 40.0f))) {
+            push_accent_button(kPalette.mint);
+            if (ImGui::Button("Next in Playlist", ImVec2(btn_w, btn_h))) {
                 emit_simple(out, UiAction::Type::AdvancePlaylist);
             }
+            pop_accent_button();
         }
         ImGui::SameLine();
-        if (ImGui::Button("Scenario Browser", ImVec2(170.0f, 40.0f))) {
+        if (ImGui::Button("Scenario Browser", ImVec2(btn_w, btn_h))) {
             emit_simple(out, UiAction::Type::AbortToMenu);
         }
         ImGui::End();
@@ -1495,17 +1763,23 @@ private:
         ImGui::Spacing();
 
         const ImGuiViewport* vp = ImGui::GetMainViewport();
+        const float max_ctrl_w = std::max(s(180.0f), ImGui::GetContentRegionAvail().x * 0.55f);
+        const auto ctrl_w = [&](float base_px) {
+            return std::min(s(base_px), max_ctrl_w);
+        };
+
         bool changed = false;
         if (ImGui::BeginTabBar("##SettingsTabs")) {
             if (ImGui::BeginTabItem("Aim & Sensitivity")) {
                 ImGui::Spacing();
-                ImGui::SetNextItemWidth(360.0f);
+                ImGui::SetNextItemWidth(ctrl_w(360.0f));
                 changed |=
-                    ImGui::SliderFloat("cm / 360", &cfg.aim.cm_per_360, 5.0f, 120.0f, "%.2f cm");
-                ImGui::SetNextItemWidth(220.0f);
-                changed |=
-                    ImGui::InputFloat("Mouse DPI", &cfg.aim.mouse_dpi, 50.0f, 200.0f, "%.0f");
-                cfg.aim.mouse_dpi = math::clamp(cfg.aim.mouse_dpi, 100.0f, 32000.0f);
+                    ImGui::SliderFloat("cm / 360", &cfg.aim.cm_per_360, 1.0f, 300.0f, "%.2f cm");
+                ImGui::SetNextItemWidth(ctrl_w(220.0f));
+                if (ImGui::InputFloat("Mouse DPI", &cfg.aim.mouse_dpi, 50.0f, 200.0f, "%.0f")) {
+                    cfg.aim.mouse_dpi = math::clamp(cfg.aim.mouse_dpi, 50.0f, 64000.0f);
+                    changed = true;
+                }
 
                 const float deg_per_cnt =
                     ui::degrees_per_mouse_count(cfg.aim.cm_per_360, cfg.aim.mouse_dpi);
@@ -1516,11 +1790,11 @@ private:
                 pop_font_safe(font_mono_);
 
                 ImGui::Spacing();
-                ImGui::SetNextItemWidth(360.0f);
-                changed |= ImGui::SliderFloat("FOV", &cfg.aim.fov_degrees, 60.0f, 130.0f, "%.1f");
+                ImGui::SetNextItemWidth(ctrl_w(360.0f));
+                changed |= ImGui::SliderFloat("FOV", &cfg.aim.fov_degrees, 20.0f, 160.0f, "%.1f");
                 int fov_mode_int = static_cast<int>(cfg.aim.fov_mode);
                 const char* fov_modes[] = {"Horizontal (16:9)", "Vertical", "Horizontal (Native)"};
-                ImGui::SetNextItemWidth(260.0f);
+                ImGui::SetNextItemWidth(ctrl_w(260.0f));
                 if (ImGui::Combo("FOV Mode", &fov_mode_int, fov_modes, 3)) {
                     cfg.aim.fov_mode = static_cast<FovMode>(fov_mode_int);
                     changed = true;
@@ -1546,36 +1820,44 @@ private:
                 ImGui::Spacing();
                 int style_int = static_cast<int>(cfg.crosshair.style);
                 const char* styles[] = {"Cross", "Dot", "Circle", "Cross + Dot"};
-                ImGui::SetNextItemWidth(260.0f);
+                ImGui::SetNextItemWidth(ctrl_w(260.0f));
                 if (ImGui::Combo("Style", &style_int, styles, 4)) {
                     cfg.crosshair.style = static_cast<CrosshairStyle>(style_int);
                     changed = true;
                 }
-                ImGui::SetNextItemWidth(320.0f);
-                changed |= ImGui::SliderFloat("Size (px)", &cfg.crosshair.size_px, 1.0f, 24.0f);
-                ImGui::SetNextItemWidth(320.0f);
+                ImGui::SetNextItemWidth(ctrl_w(320.0f));
+                changed |= ImGui::SliderFloat("Size (px)", &cfg.crosshair.size_px, 1.0f, 64.0f);
+                ImGui::SetNextItemWidth(ctrl_w(320.0f));
                 changed |=
-                    ImGui::SliderFloat("Thickness (px)", &cfg.crosshair.thickness_px, 1.0f, 8.0f);
-                ImGui::SetNextItemWidth(320.0f);
-                changed |= ImGui::SliderFloat("Gap (px)", &cfg.crosshair.gap_px, 0.0f, 20.0f);
-                ImGui::SetNextItemWidth(320.0f);
+                    ImGui::SliderFloat("Thickness (px)", &cfg.crosshair.thickness_px, 1.0f, 16.0f);
+                ImGui::SetNextItemWidth(ctrl_w(320.0f));
+                changed |= ImGui::SliderFloat("Gap (px)", &cfg.crosshair.gap_px, 0.0f, 64.0f);
+                ImGui::SetNextItemWidth(ctrl_w(320.0f));
                 changed |=
-                    ImGui::SliderFloat("Outline (px)", &cfg.crosshair.outline_px, 0.0f, 4.0f);
-                ImGui::SetNextItemWidth(320.0f);
+                    ImGui::SliderFloat("Outline (px)", &cfg.crosshair.outline_px, 0.0f, 8.0f);
+                ImGui::SetNextItemWidth(ctrl_w(320.0f));
                 changed |= ImGui::ColorEdit4("Color", &cfg.crosshair.color.x);
-                ImGui::SetNextItemWidth(320.0f);
+                ImGui::SetNextItemWidth(ctrl_w(320.0f));
                 changed |= ImGui::ColorEdit4("Outline Color", &cfg.crosshair.outline_color.x);
                 changed |= ImGui::Checkbox("Hitmarkers", &cfg.crosshair.hitmarker_enabled);
+                if (cfg.crosshair.hitmarker_enabled) {
+                    ImGui::SetNextItemWidth(ctrl_w(320.0f));
+                    changed |=
+                        ImGui::ColorEdit4("Hitmarker Color", &cfg.crosshair.hitmarker_color.x);
+                    ImGui::SetNextItemWidth(ctrl_w(320.0f));
+                    changed |= ImGui::ColorEdit4("Kill Hitmarker Color",
+                                                 &cfg.crosshair.kill_hitmarker_color.x);
+                }
 
                 ImGui::Spacing();
                 ImGui::TextDisabled("Live Preview");
                 const ImVec2 p = ImGui::GetCursorScreenPos();
-                const ImVec2 box_sz(210.0f, 130.0f);
+                const ImVec2 box_sz(s(220.0f), s(132.0f));
                 ImDrawList* dl = ImGui::GetWindowDrawList();
                 dl->AddRectFilled(p, ImVec2(p.x + box_sz.x, p.y + box_sz.y),
-                                  IM_COL32(22, 27, 36, 255), 10.0f);
-                dl->AddRect(p, ImVec2(p.x + box_sz.x, p.y + box_sz.y), IM_COL32(54, 68, 92, 255),
-                            10.0f);
+                                  to_u32(kPalette.chart_bg), s(10.0f));
+                dl->AddRect(p, ImVec2(p.x + box_sz.x, p.y + box_sz.y), to_u32(kPalette.border),
+                            s(10.0f));
                 draw_crosshair_and_hitmarker(dl, {p.x + box_sz.x * 0.5f, p.y + box_sz.y * 0.5f},
                                              cfg.crosshair, 0.0f, false, false);
                 ImGui::Dummy(box_sz);
@@ -1586,15 +1868,35 @@ private:
                 ImGui::Spacing();
                 int pm_int = static_cast<int>(cfg.video.present_mode);
                 const char* pms[] = {"Immediate (Uncapped)", "Mailbox (Tear-Free)", "FIFO (VSync)"};
-                ImGui::SetNextItemWidth(280.0f);
+                ImGui::SetNextItemWidth(ctrl_w(280.0f));
                 if (ImGui::Combo("Present Mode", &pm_int, pms, 3)) {
                     cfg.video.present_mode = static_cast<PresentMode>(pm_int);
                     changed = true;
                 }
                 int max_fps = static_cast<int>(cfg.video.max_fps);
-                ImGui::SetNextItemWidth(220.0f);
+                ImGui::SetNextItemWidth(ctrl_w(220.0f));
                 if (ImGui::InputInt("Max FPS (0 = Uncapped)", &max_fps, 30, 120)) {
-                    cfg.video.max_fps = static_cast<std::uint32_t>(std::max(0, max_fps));
+                    if (max_fps <= 0) {
+                        cfg.video.max_fps = 0u;
+                    } else {
+                        cfg.video.max_fps =
+                            static_cast<std::uint32_t>(std::clamp(max_fps, 30, 2000));
+                    }
+                    changed = true;
+                }
+                int msaa_idx = 2;
+                if (cfg.video.msaa_samples == 1u) {
+                    msaa_idx = 0;
+                } else if (cfg.video.msaa_samples == 2u) {
+                    msaa_idx = 1;
+                } else if (cfg.video.msaa_samples == 8u) {
+                    msaa_idx = 3;
+                }
+                const char* msaa_opts[] = {"1x (Off)", "2x MSAA", "4x MSAA", "8x MSAA"};
+                constexpr std::array<std::uint32_t, 4> kMsaaValues{1u, 2u, 4u, 8u};
+                ImGui::SetNextItemWidth(ctrl_w(220.0f));
+                if (ImGui::Combo("MSAA (Restart Required)", &msaa_idx, msaa_opts, 4)) {
+                    cfg.video.msaa_samples = kMsaaValues[static_cast<std::size_t>(msaa_idx)];
                     changed = true;
                 }
                 changed |= ImGui::Checkbox("Borderless Fullscreen (F11)",
@@ -1606,33 +1908,35 @@ private:
                 ImGui::Separator();
                 ImGui::Spacing();
                 ImGui::TextDisabled("Arena & Weapon Viewmodel");
-                ImGui::SetNextItemWidth(280.0f);
+                ImGui::SetNextItemWidth(ctrl_w(280.0f));
                 changed |= combo_named_option("Arena Map", kArenaOptions, cfg.video.selected_arena);
                 changed |=
                     ImGui::Checkbox("Show Weapon Viewmodel (V)", &cfg.video.viewmodel_enabled);
-                ImGui::SetNextItemWidth(280.0f);
+                ImGui::BeginDisabled(!cfg.video.viewmodel_enabled);
+                ImGui::SetNextItemWidth(ctrl_w(280.0f));
                 changed |=
                     combo_named_option("Weapon Model", kWeaponOptions, cfg.video.viewmodel_weapon);
-                ImGui::SetNextItemWidth(320.0f);
+                ImGui::SetNextItemWidth(ctrl_w(320.0f));
                 changed |= ImGui::SliderFloat("Viewmodel FOV", &cfg.video.viewmodel_fov_deg, 45.0f,
                                               90.0f, "%.0f deg");
+                ImGui::EndDisabled();
                 ImGui::EndTabItem();
             }
 
             if (ImGui::BeginTabItem("Audio")) {
                 ImGui::Spacing();
                 changed |= ImGui::Checkbox("Mute All Audio", &cfg.audio.muted);
-                ImGui::SetNextItemWidth(340.0f);
+                ImGui::SetNextItemWidth(ctrl_w(340.0f));
                 changed |=
-                    ImGui::SliderFloat("Master Volume", &cfg.audio.master_volume, 0.0f, 1.0f);
-                ImGui::SetNextItemWidth(340.0f);
-                changed |= ImGui::SliderFloat("Hit Volume", &cfg.audio.hit_volume, 0.0f, 1.0f);
-                ImGui::SetNextItemWidth(340.0f);
-                changed |= ImGui::SliderFloat("Kill Volume", &cfg.audio.kill_volume, 0.0f, 1.0f);
-                ImGui::SetNextItemWidth(340.0f);
-                changed |= ImGui::SliderFloat("Miss Volume", &cfg.audio.miss_volume, 0.0f, 1.0f);
-                ImGui::SetNextItemWidth(340.0f);
-                changed |= ImGui::SliderFloat("UI Volume", &cfg.audio.ui_volume, 0.0f, 1.0f);
+                    ImGui::SliderFloat("Master Volume", &cfg.audio.master_volume, 0.0f, 2.0f);
+                ImGui::SetNextItemWidth(ctrl_w(340.0f));
+                changed |= ImGui::SliderFloat("Hit Volume", &cfg.audio.hit_volume, 0.0f, 2.0f);
+                ImGui::SetNextItemWidth(ctrl_w(340.0f));
+                changed |= ImGui::SliderFloat("Kill Volume", &cfg.audio.kill_volume, 0.0f, 2.0f);
+                ImGui::SetNextItemWidth(ctrl_w(340.0f));
+                changed |= ImGui::SliderFloat("Miss Volume", &cfg.audio.miss_volume, 0.0f, 2.0f);
+                ImGui::SetNextItemWidth(ctrl_w(340.0f));
+                changed |= ImGui::SliderFloat("UI Volume", &cfg.audio.ui_volume, 0.0f, 2.0f);
                 ImGui::EndTabItem();
             }
             ImGui::EndTabBar();
@@ -1641,10 +1945,14 @@ private:
         ImGui::Spacing();
         ImGui::Separator();
         ImGui::Spacing();
-        if (ImGui::Button("Apply Settings", ImVec2(190.0f, 40.0f)) || changed) {
+        push_accent_button(kPalette.cyan);
+        const bool explicit_save = ImGui::Button("Save Settings", ImVec2(s(190.0f), s(40.0f)));
+        pop_accent_button();
+        if (explicit_save || changed) {
             UiAction act;
             act.type = UiAction::Type::UpdateConfig;
             act.updated_config = cfg;
+            act.force_save_config = explicit_save;
             out.push_back(std::move(act));
         }
 
@@ -1667,17 +1975,26 @@ private:
             return;
         }
 
-        if (stats_scenario_id_.empty() && !state.scenarios.empty()) {
+        const bool stats_id_exists = std::any_of(
+            state.scenarios.begin(), state.scenarios.end(),
+            [this](const ScenarioDefinition& sc) { return sc.id == stats_scenario_id_; });
+        if ((!stats_id_exists || stats_scenario_id_.empty()) && !state.scenarios.empty()) {
             stats_scenario_id_ = state.scenarios[0].id;
         }
 
-        ImGui::SetNextItemWidth(280.0f);
-        if (ImGui::BeginCombo("Scenario", stats_scenario_id_.c_str())) {
-            for (const ScenarioDefinition& s : state.scenarios) {
-                const bool sel = (stats_scenario_id_ == s.id);
-                if (ImGui::Selectable(s.name.c_str(), sel)) {
-                    stats_scenario_id_ = s.id;
+        const std::string preview_name(scenario_name_or_id(state.scenarios, stats_scenario_id_));
+        ImGui::SetNextItemWidth(s(280.0f));
+        if (ImGui::BeginCombo("Scenario", preview_name.c_str())) {
+            for (const ScenarioDefinition& sc : state.scenarios) {
+                ImGui::PushID(sc.id.c_str());
+                const bool sel = (stats_scenario_id_ == sc.id);
+                if (ImGui::Selectable(sc.name.c_str(), sel)) {
+                    stats_scenario_id_ = sc.id;
                 }
+                if (sel) {
+                    ImGui::SetItemDefaultFocus();
+                }
+                ImGui::PopID();
             }
             ImGui::EndCombo();
         }
@@ -1689,12 +2006,12 @@ private:
         ImGui::Spacing();
         const ScenarioAggregateStats agg =
             state.stats_store->aggregate_for_scenario(stats_scenario_id_);
+        const std::string best_ttk_str = format_ttk(agg.best_ttk_ms);
         push_font_safe(font_mono_);
-        ImGui::Text("RUNS %u   |   BEST %.1f   |   AVG %.1f   |   BEST ACC %.1f%%   |   BEST TTK "
-                    "%.0f ms",
-                    agg.total_runs, agg.best_score, agg.average_score,
-                    static_cast<double>(agg.best_accuracy_percent),
-                    static_cast<double>(agg.best_ttk_ms));
+        ImGui::TextWrapped(
+            "RUNS %u   |   BEST %.1f   |   AVG %.1f   |   BEST ACC %.1f%%   |   BEST TTK %s",
+            agg.total_runs, agg.best_score, agg.average_score,
+            static_cast<double>(agg.best_accuracy_percent), best_ttk_str.c_str());
         pop_font_safe(font_mono_);
 
         const auto runs = state.stats_store->query_runs(stats_scenario_id_, 100);
@@ -1704,27 +2021,38 @@ private:
         accs.reserve(runs.size());
         for (const RunSummary& r : runs) {
             scores.push_back(static_cast<float>(r.final_score));
-            accs.push_back(r.accuracy_percent);
+            accs.push_back(r.mode == ScenarioMode::Tracking ? r.time_on_target_percent
+                                                            : r.accuracy_percent);
         }
 
         ImGui::Spacing();
-        const float chart_w = std::max(240.0f, (ImGui::GetContentRegionAvail().x - 16.0f) * 0.5f);
-        if (ImGui::BeginChild("##ScoreChart", ImVec2(chart_w, 168.0f), ImGuiChildFlags_Borders)) {
+        const float chart_gap = s(16.0f);
+        const float chart_w =
+            std::max(s(240.0f), (ImGui::GetContentRegionAvail().x - chart_gap) * 0.5f);
+        const float chart_h = s(184.0f);
+        const float spark_h = s(120.0f);
+        if (ImGui::BeginChild("##ScoreChart", ImVec2(chart_w, chart_h), ImGuiChildFlags_Borders,
+                              ImGuiWindowFlags_NoScrollbar)) {
             ImGui::TextDisabled("Score Progression");
             const ImVec2 p = ImGui::GetCursorScreenPos();
-            const ImVec2 sz(ImGui::GetContentRegionAvail().x, 120.0f);
-            draw_sparkline(ImGui::GetWindowDrawList(), p, sz, scores, IM_COL32(34, 211, 238, 255),
-                           IM_COL32(12, 16, 24, 235));
+            const ImVec2 sz(
+                ImGui::GetContentRegionAvail().x,
+                std::min(spark_h, std::max(s(64.0f), ImGui::GetContentRegionAvail().y)));
+            draw_sparkline(ImGui::GetWindowDrawList(), p, sz, scores, to_u32(kPalette.cyan),
+                           to_u32(kPalette.chart_bg), ui_scale_);
             ImGui::Dummy(sz);
         }
         ImGui::EndChild();
-        ImGui::SameLine(0.0f, 16.0f);
-        if (ImGui::BeginChild("##AccChart", ImVec2(0.0f, 168.0f), ImGuiChildFlags_Borders)) {
+        ImGui::SameLine(0.0f, chart_gap);
+        if (ImGui::BeginChild("##AccChart", ImVec2(0.0f, chart_h), ImGuiChildFlags_Borders,
+                              ImGuiWindowFlags_NoScrollbar)) {
             ImGui::TextDisabled("Accuracy / ToT %% Progression");
             const ImVec2 p = ImGui::GetCursorScreenPos();
-            const ImVec2 sz(ImGui::GetContentRegionAvail().x, 120.0f);
-            draw_sparkline(ImGui::GetWindowDrawList(), p, sz, accs, IM_COL32(16, 210, 145, 255),
-                           IM_COL32(12, 16, 24, 235));
+            const ImVec2 sz(
+                ImGui::GetContentRegionAvail().x,
+                std::min(spark_h, std::max(s(64.0f), ImGui::GetContentRegionAvail().y)));
+            draw_sparkline(ImGui::GetWindowDrawList(), p, sz, accs, to_u32(kPalette.mint),
+                           to_u32(kPalette.chart_bg), ui_scale_);
             ImGui::Dummy(sz);
         }
         ImGui::EndChild();
@@ -1733,10 +2061,11 @@ private:
         push_font_safe(font_heading_);
         ImGui::TextUnformatted("Recent Runs");
         pop_font_safe(font_heading_);
+        const float table_h = std::max(s(220.0f), ImGui::GetContentRegionAvail().y);
         if (ImGui::BeginTable("##RecentRunsTable", 5,
                               ImGuiTableFlags_Borders | ImGuiTableFlags_RowBg |
                                   ImGuiTableFlags_ScrollY,
-                              ImVec2(0.0f, 0.0f))) {
+                              ImVec2(0.0f, table_h))) {
             ImGui::TableSetupColumn("Scenario");
             ImGui::TableSetupColumn("Score");
             ImGui::TableSetupColumn("Acc / ToT");
@@ -1757,17 +2086,24 @@ private:
                 }
                 if (ImGui::TableNextColumn()) {
                     push_font_safe(font_mono_);
-                    ImGui::Text("%.1f%%", static_cast<double>(r.accuracy_percent));
+                    const float acc = r.mode == ScenarioMode::Tracking ? r.time_on_target_percent
+                                                                       : r.accuracy_percent;
+                    ImGui::Text("%.1f%%", static_cast<double>(acc));
                     pop_font_safe(font_mono_);
                 }
                 if (ImGui::TableNextColumn()) {
                     push_font_safe(font_mono_);
-                    ImGui::Text("%u", r.kills);
+                    if (r.mode == ScenarioMode::Tracking && r.kills == 0u) {
+                        ImGui::TextDisabled("-");
+                    } else {
+                        ImGui::Text("%u", r.kills);
+                    }
                     pop_font_safe(font_mono_);
                 }
                 if (ImGui::TableNextColumn()) {
                     push_font_safe(font_mono_);
-                    ImGui::Text("%.0f ms", static_cast<double>(r.average_ttk_ms));
+                    const std::string ttk_str = format_ttk(r.average_ttk_ms);
+                    ImGui::TextUnformatted(ttk_str.c_str());
                     pop_font_safe(font_mono_);
                 }
             }
@@ -1782,17 +2118,32 @@ private:
             return;
         }
         const ImGuiViewport* vp = ImGui::GetMainViewport();
+        const float max_toast_w = std::min(vp->Size.x * 0.45f, s(420.0f));
         ImGui::SetNextWindowPos(
-            ImVec2(vp->Pos.x + vp->Size.x - 18.0f, vp->Pos.y + vp->Size.y - 18.0f),
+            ImVec2(vp->Pos.x + vp->Size.x - s(18.0f), vp->Pos.y + vp->Size.y - s(18.0f)),
             ImGuiCond_Always, ImVec2(1.0f, 1.0f));
-        ImGui::SetNextWindowBgAlpha(0.90f);
+        ImGui::SetNextWindowSizeConstraints(ImVec2(0.0f, 0.0f),
+                                            ImVec2(max_toast_w, vp->Size.y * 0.4f));
+        ImGui::SetNextWindowBgAlpha(0.92f);
         constexpr ImGuiWindowFlags kToastFlags =
             ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_AlwaysAutoResize |
             ImGuiWindowFlags_NoInputs | ImGuiWindowFlags_NoNav | ImGuiWindowFlags_NoSavedSettings;
         if (ImGui::Begin("##Toasts", nullptr, kToastFlags)) {
+            ImGui::PushTextWrapPos(max_toast_w - ImGui::GetStyle().WindowPadding.x * 2.0f);
             for (const std::string& msg : toasts) {
-                ImGui::TextColored(ImVec4(0.13f, 0.83f, 0.93f, 1.0f), "%s", msg.c_str());
+                ImVec4 col = kPalette.cyan;
+                if (ui::contains_case_insensitive(msg, "error") ||
+                    ui::contains_case_insensitive(msg, "failed")) {
+                    col = kPalette.danger;
+                } else if (ui::contains_case_insensitive(msg, "warning") ||
+                           ui::contains_case_insensitive(msg, "invalid")) {
+                    col = kPalette.amber;
+                }
+                ImGui::PushStyleColor(ImGuiCol_Text, col);
+                ImGui::TextWrapped("%s", msg.c_str());
+                ImGui::PopStyleColor();
             }
+            ImGui::PopTextWrapPos();
         }
         ImGui::End();
     }

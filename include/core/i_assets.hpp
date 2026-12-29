@@ -48,6 +48,7 @@ struct MaterialData {
     std::int32_t normal_texture_index = -1;
     std::int32_t metallic_roughness_texture_index = -1;
     bool procedural_grid = false;
+    bool double_sided = false;
 };
 
 struct MeshData {

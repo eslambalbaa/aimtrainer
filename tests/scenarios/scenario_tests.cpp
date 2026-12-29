@@ -231,9 +231,8 @@ TEST_CASE("starter scenarios and playlists load from the repository") {
 TEST_CASE("movement registry supports custom behaviors alongside builtins") {
     auto registry = aim::create_default_movement_registry();
     REQUIRE(registry != nullptr);
-    for (std::string_view type :
-         {"static", "strafe", "bounce", "sine_orbit", "crouch_strafe", "jiggle_peek", "popcorn",
-          "spiral_glide"}) {
+    for (std::string_view type : {"static", "strafe", "bounce", "sine_orbit", "crouch_strafe",
+                                  "jiggle_peek", "popcorn", "spiral_glide"}) {
         CHECK(registry->has(type));
     }
     CHECK(registry->registered_types().size() >= 8);
@@ -275,9 +274,8 @@ TEST_CASE("builtin movements stay inside bounds and are deterministic") {
     bounds.player_position = {0.0f, 1.7f, 8.0f};
     constexpr float kTolerance = 1.0e-3f;
 
-    for (std::string_view type :
-         {"static", "strafe", "bounce", "sine_orbit", "crouch_strafe", "jiggle_peek", "popcorn",
-          "spiral_glide"}) {
+    for (std::string_view type : {"static", "strafe", "bounce", "sine_orbit", "crouch_strafe",
+                                  "jiggle_peek", "popcorn", "spiral_glide"}) {
         const aim::MovementParams params = make_params(type);
         const auto first = run_movement(type, 1337, *registry, params, bounds);
         const auto second = run_movement(type, 1337, *registry, params, bounds);
@@ -423,4 +421,82 @@ TEST_CASE("validate_scenario_file reports missing, malformed, and invalid files"
         repo->initialize(temp.path / "no_scenarios", temp.path / "no_playlists");
     CHECK_FALSE(missing_dirs.ok());
     CHECK(missing_dirs.code() == aim::ErrorCode::NotFound);
+}
+
+TEST_CASE("duplicate scenario hot-reload promotes remaining file when winner is removed") {
+    const std::filesystem::path base = build_root() / "temp" / "scenarios_dup_promote";
+    TempDir temp(base);
+    const std::filesystem::path scenarios_dir = base / "scenarios";
+    const std::filesystem::path playlists_dir = base / "playlists";
+    std::error_code ec;
+    std::filesystem::create_directories(scenarios_dir, ec);
+    std::filesystem::create_directories(playlists_dir, ec);
+
+    write_text_file(scenarios_dir / "a_winner.json", kValidScenario);
+    std::string loser = kValidScenario;
+    const std::size_t pos = loser.find("30.0");
+    REQUIRE(pos != std::string::npos);
+    loser.replace(pos, 4, "45.0");
+    write_text_file(scenarios_dir / "b_loser.json", loser);
+
+    auto repo = aim::create_scenario_repository();
+    const aim::Status init = repo->initialize(scenarios_dir, playlists_dir);
+    CHECK_FALSE(init.ok());
+    const auto first = repo->find_scenario("hot_target");
+    REQUIRE(first.ok());
+    CHECK(static_cast<double>(first.value().duration_seconds) == doctest::Approx(30.0));
+
+    std::filesystem::remove(scenarios_dir / "a_winner.json", ec);
+    REQUIRE_FALSE(ec);
+    const aim::HotReloadEvent ev = repo->poll_hot_reload();
+    CHECK(ev.errors.empty());
+    CHECK(contains_id(ev.modified_scenario_ids, "hot_target"));
+    const auto promoted = repo->find_scenario("hot_target");
+    REQUIRE(promoted.ok());
+    CHECK(static_cast<double>(promoted.value().duration_seconds) == doctest::Approx(45.0));
+}
+
+TEST_CASE("jiggle peek near wall and crouch strafe in shipped volumes move properly") {
+    auto registry = aim::create_default_movement_registry();
+    REQUIRE(registry != nullptr);
+
+    // Jiggle peek spawned right next to the +X boundary must not freeze.
+    auto jiggle = registry->create("jiggle_peek");
+    REQUIRE(jiggle.ok());
+    aim::MovementParams jp = make_params("jiggle_peek");
+    jp.amplitude = 1.8f;
+    jp.direction_change_min_s = 0.1f;
+    jp.direction_change_max_s = 0.2f;
+    aim::MovementBounds jbounds;
+    jbounds.world_bounds = {{-5.2f, 0.90f, -5.5f}, {5.2f, 0.95f, -2.5f}};
+    aim::TargetKinematics jk;
+    jk.position = {4.8f, 0.92f, -4.0f};
+    jiggle.value()->reset(jk, jp, jbounds, 7);
+    float min_x = jk.position.x;
+    float max_x = jk.position.x;
+    for (int i = 0; i < 400; ++i) {
+        jiggle.value()->update(jk, 1.0f / 60.0f, jp, jbounds);
+        min_x = std::min(min_x, jk.position.x);
+        max_x = std::max(max_x, jk.position.x);
+    }
+    CHECK((max_x - min_x) > 0.5f);
+
+    // Crouch strafe in desert_crouch_duels vertical bounds must visibly crouch.
+    auto crouch = registry->create("crouch_strafe");
+    REQUIRE(crouch.ok());
+    aim::MovementParams cp = make_params("crouch_strafe");
+    cp.vertical_amplitude = 0.34f;
+    aim::MovementBounds cbounds;
+    cbounds.world_bounds = {{-5.8f, 0.56f, -6.5f}, {5.8f, 0.95f, -2.2f}};
+    aim::TargetKinematics ck;
+    ck.position = {0.0f, 0.90f, -4.0f};
+    crouch.value()->reset(ck, cp, cbounds, 19);
+    float min_y = ck.position.y;
+    float max_y = ck.position.y;
+    for (int i = 0; i < 600; ++i) {
+        crouch.value()->update(ck, 1.0f / 60.0f, cp, cbounds);
+        min_y = std::min(min_y, ck.position.y);
+        max_y = std::max(max_y, ck.position.y);
+    }
+    CHECK((max_y - min_y) > 0.20f);
 }

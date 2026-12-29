@@ -10,7 +10,7 @@ import sys
 from pathlib import Path
 
 CPP_EXTENSIONS = {".hpp", ".h", ".cpp", ".cc", ".cxx"}
-SEARCH_ROOTS = ("include", "src", "tests")
+SEARCH_ROOTS = ("include", "src", "tests", "libs/vkforge")
 
 
 def main() -> int:

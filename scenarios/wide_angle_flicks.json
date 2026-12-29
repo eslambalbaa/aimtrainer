@@ -28,7 +28,7 @@
   "spawn": {
     "pattern": "arc",
     "volume_min": [-6.8, 1.2, -3.5],
-    "volume_max": [6.8, 3.6, -2.5],
+    "volume_max": [6.8, 3.6, -0.8],
     "min_target_separation": 2.4,
     "simultaneous_targets": 2,
     "respawn_delay_s": 0.05

@@ -7,6 +7,7 @@
 namespace aim::platform {
 
 [[nodiscard]] Key map_sdl_keycode(std::uint32_t sdl_keycode) noexcept;
+[[nodiscard]] Key map_sdl_scancode(std::uint32_t sdl_scancode) noexcept;
 [[nodiscard]] MouseButton map_sdl_mouse_button(std::uint8_t sdl_button) noexcept;
 
 class InputStateTracker {

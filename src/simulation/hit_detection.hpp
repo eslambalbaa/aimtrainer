@@ -105,6 +105,13 @@ inline bool intersect_target(const math::Ray& ray, const TargetSnapshot& target,
 
     case HitShapeType::Capsule: {
         const math::mat4 model = target.transform.to_matrix();
+        if (target.headshot_only) {
+            const float vertical = std::max(0.1f, target.half_height + target.radius);
+            const math::vec3 head_center =
+                math::transform_point(model, {0.0f, 0.82f * vertical, 0.0f});
+            const float head_radius = std::max(0.08f, 0.20f * vertical) * std::max(sx, sz);
+            return math::intersect_ray_sphere(ray, math::Sphere{head_center, head_radius}, out_t);
+        }
         const math::vec3 a = math::transform_point(model, {0.0f, -target.half_height, 0.0f});
         const math::vec3 b = math::transform_point(model, {0.0f, target.half_height, 0.0f});
         const float radial_scale = std::max(sx, sz);

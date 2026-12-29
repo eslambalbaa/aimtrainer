@@ -99,7 +99,7 @@ public:
     virtual ~IRenderer() = default;
 
     // Initializes Vulkan 1.3+ (volk, VMA, Dynamic Rendering, synchronization2, Reverse-Z depth).
-    // Rasterizer pipelines rendering CCW meshes must use VK_FRONT_FACE_CLOCKWISE to match
+    // Rasterizer pipelines rendering CCW meshes must use VK_FRONT_FACE_COUNTER_CLOCKWISE to match
     // Y-down Vulkan projection matrices in include/math/vk_math.hpp.
     virtual Status initialize(IPlatform& platform, const RendererConfig& config) = 0;
     virtual void shutdown() = 0;

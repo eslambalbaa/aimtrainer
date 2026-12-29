@@ -38,8 +38,8 @@ namespace aim::math {
 // Matrices: column-major (col[0..3]), matching GLSL mat4 without transpose.
 // Vulkan clip space: X in [-1, 1], Y-down (-1 top, +1 bottom), Z in [0, 1].
 // Because Y-down is baked into projection (col[1].y < 0) with a positive viewport height,
-// CCW triangles in world space project to CW in framebuffer space; pipelines rendering
-// CCW meshes must use VK_FRONT_FACE_CLOCKWISE.
+// right-handed CCW triangles in world space map to negative signed framebuffer area,
+// which Vulkan defines as VK_FRONT_FACE_COUNTER_CLOCKWISE.
 
 inline constexpr float kPi = 3.14159265358979323846f;
 inline constexpr float kTwoPi = 6.28318530717958647692f;
@@ -1439,13 +1439,13 @@ constexpr float luminance(const vec3& linear_rgb) noexcept {
 
 // Narkowicz ACES filmic tone-mapping approximation for linear HDR RGB.
 inline vec3 aces_tonemap_approx(const vec3& hdr) noexcept {
-    constexpr float a = 2.51f;
-    constexpr float b = 0.03f;
-    constexpr float c = 2.43f;
-    constexpr float d = 0.59f;
-    constexpr float e = 0.14f;
+    constexpr float kA = 2.51f;
+    constexpr float kB = 0.03f;
+    constexpr float kC = 2.43f;
+    constexpr float kD = 0.59f;
+    constexpr float kE = 0.14f;
     auto map = [](float x) noexcept {
-        return saturate((x * (a * x + b)) / (x * (c * x + d) + e));
+        return saturate((x * (kA * x + kB)) / (x * (kC * x + kD) + kE));
     };
     return {map(hdr.x), map(hdr.y), map(hdr.z)};
 }
@@ -1459,12 +1459,12 @@ inline std::uint32_t pack_unorm8x4(const vec4& c) noexcept {
 }
 
 constexpr vec4 unpack_unorm8x4(std::uint32_t packed) noexcept {
-    constexpr float inv = 1.0f / 255.0f;
+    constexpr float kInv255 = 1.0f / 255.0f;
     return {
-        static_cast<float>(packed & 0xFFu) * inv,
-        static_cast<float>((packed >> 8u) & 0xFFu) * inv,
-        static_cast<float>((packed >> 16u) & 0xFFu) * inv,
-        static_cast<float>((packed >> 24u) & 0xFFu) * inv,
+        static_cast<float>(packed & 0xFFu) * kInv255,
+        static_cast<float>((packed >> 8u) & 0xFFu) * kInv255,
+        static_cast<float>((packed >> 16u) & 0xFFu) * kInv255,
+        static_cast<float>((packed >> 24u) & 0xFFu) * kInv255,
     };
 }
 
