@@ -160,10 +160,17 @@ Status Application::initialize(const RuntimePaths& paths, const LaunchOptions& o
     win_desc.width = config_.video.width;
     win_desc.height = config_.video.height;
     win_desc.resizable = true;
-    win_desc.borderless_fullscreen = config_.video.borderless_fullscreen;
+    win_desc.window_mode = config_.video.window_mode;
+    win_desc.borderless_fullscreen =
+        (config_.video.window_mode == WindowMode::BorderlessFullscreen);
     if (Status st = platform_->initialize(win_desc); !st.ok()) {
         return st;
     }
+    if (config_.video.window_mode != WindowMode::Windowed) {
+        last_fullscreen_mode_ = config_.video.window_mode;
+    }
+    native_display_extent_ = platform_->native_display_extent();
+    available_resolutions_ = platform_->available_resolutions();
 
     asset_loader_ = create_asset_loader();
 
@@ -638,30 +645,38 @@ void Application::advance_playlist() {
 }
 
 void Application::apply_updated_config(const AppConfig& next_cfg, bool save_immediately) {
-    const bool present_changed = next_cfg.video.present_mode != config_.video.present_mode;
-    const bool fs_changed =
-        next_cfg.video.borderless_fullscreen != config_.video.borderless_fullscreen;
-    const bool arena_changed = next_cfg.video.selected_arena != config_.video.selected_arena;
-    const bool raw_mouse_changed = next_cfg.aim.raw_mouse_input != config_.aim.raw_mouse_input;
+    AppConfig normalized = next_cfg;
+    normalized.video.borderless_fullscreen =
+        (normalized.video.window_mode == WindowMode::BorderlessFullscreen);
+
+    const bool present_changed = normalized.video.present_mode != config_.video.present_mode;
+    const bool display_changed = normalized.video.window_mode != config_.video.window_mode ||
+                                 normalized.video.width != config_.video.width ||
+                                 normalized.video.height != config_.video.height;
+    const bool arena_changed = normalized.video.selected_arena != config_.video.selected_arena;
+    const bool raw_mouse_changed = normalized.aim.raw_mouse_input != config_.aim.raw_mouse_input;
     const bool audio_assets_changed =
-        next_cfg.audio.hit_sound_asset != config_.audio.hit_sound_asset ||
-        next_cfg.audio.kill_sound_asset != config_.audio.kill_sound_asset ||
-        next_cfg.audio.miss_sound_asset != config_.audio.miss_sound_asset ||
-        next_cfg.audio.countdown_sound_asset != config_.audio.countdown_sound_asset ||
-        next_cfg.audio.ui_click_sound_asset != config_.audio.ui_click_sound_asset;
+        normalized.audio.hit_sound_asset != config_.audio.hit_sound_asset ||
+        normalized.audio.kill_sound_asset != config_.audio.kill_sound_asset ||
+        normalized.audio.miss_sound_asset != config_.audio.miss_sound_asset ||
+        normalized.audio.countdown_sound_asset != config_.audio.countdown_sound_asset ||
+        normalized.audio.ui_click_sound_asset != config_.audio.ui_click_sound_asset;
 
     // If the user explicitly changed arena/weapon in UI, clear any temporary CLI override lock.
     if (arena_changed) {
         cli_original_arena_.reset();
     }
-    if (next_cfg.video.viewmodel_weapon != config_.video.viewmodel_weapon) {
+    if (normalized.video.viewmodel_weapon != config_.video.viewmodel_weapon) {
         cli_original_weapon_.reset();
     }
-    if (next_cfg.video.viewmodel_enabled != config_.video.viewmodel_enabled) {
+    if (normalized.video.viewmodel_enabled != config_.video.viewmodel_enabled) {
         cli_original_vm_enabled_.reset();
     }
+    if (normalized.video.window_mode != WindowMode::Windowed) {
+        last_fullscreen_mode_ = normalized.video.window_mode;
+    }
 
-    config_ = next_cfg;
+    config_ = std::move(normalized);
     simulation_->update_aim_config(config_.aim);
     if (raw_mouse_changed && platform_) {
         platform_->set_raw_mouse_input(config_.aim.raw_mouse_input);
@@ -675,8 +690,25 @@ void Application::apply_updated_config(const AppConfig& next_cfg, bool save_imme
     if (present_changed) {
         (void)renderer_->set_present_mode(config_.video.present_mode);
     }
-    if (fs_changed) {
-        (void)platform_->set_borderless_fullscreen(config_.video.borderless_fullscreen);
+    if (display_changed && platform_) {
+        if (Status dst = platform_->apply_display_settings(
+                config_.video.window_mode, config_.video.width, config_.video.height);
+            !dst.ok()) {
+            push_toast("Error: Display change failed: " + dst.message());
+        } else {
+            native_display_extent_ = platform_->native_display_extent();
+            available_resolutions_ = platform_->available_resolutions();
+            const Extent2D fb = platform_->framebuffer_extent();
+            if (fb.valid() && fb != last_extent_) {
+                last_extent_ = fb;
+                (void)renderer_->on_resize(fb);
+                simulation_->set_viewport_aspect(fb.aspect_ratio());
+            }
+            if (screen_ == UiScreen::InGameHud) {
+                platform_->focus_window();
+                resume_grace_frames_ = std::max(resume_grace_frames_, 12u);
+            }
+        }
     }
     if (arena_changed) {
         ensure_arena_loaded(resolve_arena_id(simulation_->active_scenario()));
@@ -1044,6 +1076,12 @@ int Application::run() {
             simulation_->set_viewport_aspect(fb_extent.aspect_ratio());
         }
 
+        const Extent2D cur_native = platform_->native_display_extent();
+        if (cur_native.valid() && cur_native != native_display_extent_) {
+            native_display_extent_ = cur_native;
+            available_resolutions_ = platform_->available_resolutions();
+        }
+
         const std::uint64_t sc_gen = renderer_->swapchain_generation();
         if (sc_gen != last_swapchain_gen_) {
             last_swapchain_gen_ = sc_gen;
@@ -1059,17 +1097,37 @@ int Application::run() {
             }
         }
 
-        const bool ui_captures_kb =
-            (screen_ != UiScreen::InGameHud) && ui_ && ui_->wants_keyboard_capture();
+        // Only suppress character hotkeys (V, R) while actively typing in a UI text field;
+        // ImGui's NavEnableKeyboard sets WantCaptureKeyboard on every menu window, which must
+        // never block F11 or PauseOverlay shortcuts.
+        const bool ui_wants_text =
+            (screen_ != UiScreen::InGameHud) && ui_ && ui_->wants_text_input();
 
-        if (!ui_captures_kb && input.was_key_pressed(Key::F11)) {
+        const bool alt_enter =
+            (input.is_key_down(Key::LeftAlt) || input.is_key_down(Key::RightAlt)) &&
+            input.was_key_pressed(Key::Return);
+        if (input.was_key_pressed(Key::F11) || alt_enter) {
             AppConfig toggled = config_;
-            toggled.video.borderless_fullscreen = !toggled.video.borderless_fullscreen;
+            if (toggled.video.window_mode == WindowMode::Windowed) {
+                toggled.video.window_mode = last_fullscreen_mode_;
+            } else {
+                last_fullscreen_mode_ = toggled.video.window_mode;
+                toggled.video.window_mode = WindowMode::Windowed;
+            }
+            toggled.video.borderless_fullscreen =
+                (toggled.video.window_mode == WindowMode::BorderlessFullscreen);
             apply_updated_config(toggled, true);
+            const char* mode_label = "Windowed";
+            if (config_.video.window_mode == WindowMode::BorderlessFullscreen) {
+                mode_label = "Windowed Fullscreen";
+            } else if (config_.video.window_mode == WindowMode::ExclusiveFullscreen) {
+                mode_label = "Fullscreen";
+            }
+            push_toast(std::string("Display Mode: ") + mode_label);
         }
 
         // Quick hotkey (V) to show/hide weapon viewmodel anytime during gameplay or pause.
-        if (!ui_captures_kb && input.was_key_pressed(Key::V) &&
+        if (!ui_wants_text && input.was_key_pressed(Key::V) &&
             (screen_ == UiScreen::InGameHud || screen_ == UiScreen::PauseOverlay)) {
             AppConfig toggled = config_;
             toggled.video.viewmodel_enabled = !toggled.video.viewmodel_enabled;
@@ -1099,7 +1157,7 @@ int Application::run() {
             }
         }
 
-        if (!ui_captures_kb && input.was_key_pressed(Key::R) &&
+        if (!ui_wants_text && input.was_key_pressed(Key::R) &&
             (screen_ == UiScreen::InGameHud || screen_ == UiScreen::PauseOverlay)) {
             const ScenarioDefinition* active = simulation_->active_scenario();
             const bool manual_reload_only = (screen_ == UiScreen::InGameHud && active != nullptr &&
@@ -1215,6 +1273,9 @@ int Application::run() {
             ui_state.config = &config_;
             ui_state.stats_store = stats_store_.get();
             ui_state.toast_messages = toast_strings;
+            ui_state.available_resolutions = available_resolutions_;
+            ui_state.current_framebuffer_extent = last_extent_;
+            ui_state.native_display_extent = native_display_extent_;
             ui_state.hitmarker_alpha = hitmarker_alpha_;
             ui_state.hitmarker_kill = hitmarker_kill_;
 

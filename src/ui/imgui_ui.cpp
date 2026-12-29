@@ -639,6 +639,14 @@ public:
         return ImGui::GetIO().WantCaptureKeyboard;
     }
 
+    [[nodiscard]] bool wants_text_input() const override {
+        if (!initialized_) {
+            return false;
+        }
+        ImGui::SetCurrentContext(context_.get());
+        return ImGui::GetIO().WantTextInput;
+    }
+
 private:
     void load_fonts(const std::filesystem::path& assets_dir, float scale) {
         ImGuiIO& io = ImGui::GetIO();
@@ -1866,6 +1874,114 @@ private:
 
             if (ImGui::BeginTabItem("Video")) {
                 ImGui::Spacing();
+                int win_mode_idx = static_cast<int>(cfg.video.window_mode);
+                const char* win_modes[] = {"Windowed", "Windowed Fullscreen", "Fullscreen"};
+                ImGui::SetNextItemWidth(ctrl_w(280.0f));
+                if (ImGui::Combo("Display Mode (F11)", &win_mode_idx, win_modes, 3)) {
+                    cfg.video.window_mode = static_cast<WindowMode>(win_mode_idx);
+                    cfg.video.borderless_fullscreen =
+                        (cfg.video.window_mode == WindowMode::BorderlessFullscreen);
+                    changed = true;
+                }
+
+                const bool is_borderless =
+                    (cfg.video.window_mode == WindowMode::BorderlessFullscreen);
+                const bool is_exclusive =
+                    (cfg.video.window_mode == WindowMode::ExclusiveFullscreen);
+                const Extent2D native_ext = state.native_display_extent.valid()
+                                                ? state.native_display_extent
+                                                : state.current_framebuffer_extent;
+
+                char res_preview[64]{};
+                if (is_borderless) {
+                    std::snprintf(res_preview, sizeof(res_preview), "Native (%u x %u)",
+                                  native_ext.width, native_ext.height);
+                } else if (cfg.video.width == 0u || cfg.video.height == 0u) {
+                    if (is_exclusive && native_ext.valid()) {
+                        std::snprintf(res_preview, sizeof(res_preview), "Auto (Native %u x %u)",
+                                      native_ext.width, native_ext.height);
+                    } else {
+                        std::snprintf(res_preview, sizeof(res_preview), "Auto (Fit Screen)");
+                    }
+                } else {
+                    const bool matches_native = (cfg.video.width == native_ext.width &&
+                                                 cfg.video.height == native_ext.height);
+                    if (matches_native) {
+                        std::snprintf(res_preview, sizeof(res_preview), "%u x %u (Native)",
+                                      cfg.video.width, cfg.video.height);
+                    } else {
+                        std::snprintf(res_preview, sizeof(res_preview), "%u x %u", cfg.video.width,
+                                      cfg.video.height);
+                    }
+                }
+
+                ImGui::BeginDisabled(is_borderless);
+                ImGui::SetNextItemWidth(ctrl_w(280.0f));
+                if (ImGui::BeginCombo("Resolution", res_preview)) {
+                    const bool auto_sel = (cfg.video.width == 0u || cfg.video.height == 0u);
+                    char auto_lbl[64]{};
+                    if (is_exclusive && native_ext.valid()) {
+                        std::snprintf(auto_lbl, sizeof(auto_lbl), "Auto (Native %u x %u)",
+                                      native_ext.width, native_ext.height);
+                    } else {
+                        std::snprintf(auto_lbl, sizeof(auto_lbl), "Auto (Fit Screen)");
+                    }
+                    if (ImGui::Selectable(auto_lbl, auto_sel)) {
+                        cfg.video.width = 0u;
+                        cfg.video.height = 0u;
+                        changed = true;
+                    }
+                    if (auto_sel) {
+                        ImGui::SetItemDefaultFocus();
+                    }
+
+                    for (const DisplayResolution& r : state.available_resolutions) {
+                        char item_lbl[64]{};
+                        if (is_exclusive && r.refresh_hz > 1.0f) {
+                            if (r.native) {
+                                std::snprintf(item_lbl, sizeof(item_lbl),
+                                              "%u x %u @ %.0f Hz (Native)", r.width, r.height,
+                                              static_cast<double>(r.refresh_hz));
+                            } else {
+                                std::snprintf(item_lbl, sizeof(item_lbl), "%u x %u @ %.0f Hz",
+                                              r.width, r.height, static_cast<double>(r.refresh_hz));
+                            }
+                        } else if (r.native) {
+                            std::snprintf(item_lbl, sizeof(item_lbl), "%u x %u (Native)", r.width,
+                                          r.height);
+                        } else {
+                            std::snprintf(item_lbl, sizeof(item_lbl), "%u x %u", r.width, r.height);
+                        }
+                        const bool sel =
+                            (cfg.video.width == r.width && cfg.video.height == r.height);
+                        if (ImGui::Selectable(item_lbl, sel)) {
+                            cfg.video.width = r.width;
+                            cfg.video.height = r.height;
+                            changed = true;
+                        }
+                        if (sel) {
+                            ImGui::SetItemDefaultFocus();
+                        }
+                    }
+                    ImGui::EndCombo();
+                }
+                ImGui::EndDisabled();
+
+                push_font_safe(font_mono_);
+                if (state.current_framebuffer_extent.valid()) {
+                    ImGui::TextDisabled("Active Output: %u x %u  |  UI Scale: %.0f%%",
+                                        state.current_framebuffer_extent.width,
+                                        state.current_framebuffer_extent.height,
+                                        static_cast<double>(ui_scale_ * 100.0f));
+                }
+                pop_font_safe(font_mono_);
+                if (is_borderless) {
+                    ImGui::TextDisabled(
+                        "Windowed Fullscreen automatically matches your display's native "
+                        "resolution.");
+                }
+                ImGui::Spacing();
+
                 int pm_int = static_cast<int>(cfg.video.present_mode);
                 const char* pms[] = {"Immediate (Uncapped)", "Mailbox (Tear-Free)", "FIFO (VSync)"};
                 ImGui::SetNextItemWidth(ctrl_w(280.0f));
@@ -1899,8 +2015,6 @@ private:
                     cfg.video.msaa_samples = kMsaaValues[static_cast<std::size_t>(msaa_idx)];
                     changed = true;
                 }
-                changed |= ImGui::Checkbox("Borderless Fullscreen (F11)",
-                                           &cfg.video.borderless_fullscreen);
                 changed |= ImGui::Checkbox("Show FPS Overlay", &cfg.video.show_fps_overlay);
                 changed |= ImGui::Checkbox("Show Frametime Graph", &cfg.video.show_frametime_graph);
 

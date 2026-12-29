@@ -7,7 +7,7 @@ if(CMAKE_VERSION VERSION_GREATER_EQUAL "4.0")
 endif()
 
 project(aimtrainer
-    VERSION 0.1.0
+    VERSION 0.1.1
     DESCRIPTION "Cross-platform C++20 / Vulkan 1.3+ 3D FPS Aim Trainer"
     LANGUAGES C CXX
 )

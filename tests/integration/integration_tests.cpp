@@ -52,6 +52,9 @@ TEST_CASE("AppConfig JSON persistence round-trip, missing defaults, and malforme
     custom.aim.invert_y = true;
     custom.crosshair.style = CrosshairStyle::CrossDot;
     custom.crosshair.size_px = 9.0f;
+    custom.video.width = 1600u;
+    custom.video.height = 900u;
+    custom.video.window_mode = WindowMode::ExclusiveFullscreen;
     custom.video.present_mode = PresentMode::Mailbox;
     custom.video.max_fps = 360;
     custom.video.viewmodel_enabled = true;
@@ -67,11 +70,27 @@ TEST_CASE("AppConfig JSON persistence round-trip, missing defaults, and malforme
     CHECK(roundtrip.aim.fov_mode == FovMode::Vertical);
     CHECK(roundtrip.aim.invert_y);
     CHECK(roundtrip.crosshair.style == CrosshairStyle::CrossDot);
+    CHECK(roundtrip.video.width == 1600u);
+    CHECK(roundtrip.video.height == 900u);
+    CHECK(roundtrip.video.window_mode == WindowMode::ExclusiveFullscreen);
+    CHECK(!roundtrip.video.borderless_fullscreen);
     CHECK(roundtrip.video.present_mode == PresentMode::Mailbox);
     CHECK(roundtrip.video.max_fps == 360u);
     CHECK(roundtrip.video.viewmodel_enabled);
     CHECK(static_cast<double>(roundtrip.audio.master_volume) == doctest::Approx(0.65));
     CHECK(roundtrip.audio.muted);
+
+    // Legacy config containing only borderless_fullscreen maps to WindowMode cleanly.
+    {
+        std::ofstream legacy(cfg_path, std::ios::trunc);
+        legacy << R"({"video":{"width":0,"height":0,"borderless_fullscreen":true}})";
+    }
+    AppConfig legacy_loaded;
+    REQUIRE(app::load_app_config(cfg_path, legacy_loaded).ok());
+    CHECK(legacy_loaded.video.width == 0u);
+    CHECK(legacy_loaded.video.height == 0u);
+    CHECK(legacy_loaded.video.window_mode == WindowMode::BorderlessFullscreen);
+    CHECK(legacy_loaded.video.borderless_fullscreen);
 
     // Corrupted JSON falls back safely to defaults and reports ParseError.
     {

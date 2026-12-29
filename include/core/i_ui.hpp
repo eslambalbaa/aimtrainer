@@ -77,6 +77,9 @@ struct UiFrameState {
     const AppConfig* config = nullptr;
     const IStatsStore* stats_store = nullptr;
     std::span<const std::string> toast_messages;
+    std::span<const DisplayResolution> available_resolutions;
+    Extent2D current_framebuffer_extent{};
+    Extent2D native_display_extent{};
     float hitmarker_alpha = 0.0f;
     bool hitmarker_kill = false;
 };
@@ -101,6 +104,7 @@ public:
 
     [[nodiscard]] virtual bool wants_mouse_capture() const = 0;
     [[nodiscard]] virtual bool wants_keyboard_capture() const = 0;
+    [[nodiscard]] virtual bool wants_text_input() const { return false; }
 };
 
 std::unique_ptr<IUi> create_ui();

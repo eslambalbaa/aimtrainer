@@ -1,5 +1,6 @@
 #pragma once
 
+#include "core/app_config.hpp"
 #include "core/result.hpp"
 #include "core/types.hpp"
 
@@ -32,6 +33,8 @@ enum class Key : std::uint16_t {
     F11,
     LeftShift,
     LeftCtrl,
+    LeftAlt,
+    RightAlt,
     Up,
     Down,
     Left,
@@ -92,12 +95,21 @@ struct InputSnapshot {
     }
 };
 
+struct DisplayResolution {
+    std::uint32_t width = 0;
+    std::uint32_t height = 0;
+    float refresh_hz = 0.0f;
+    bool native = false;
+};
+
 struct WindowDesc {
     std::string title = "aimtrainer";
-    std::uint32_t width = 1920;
-    std::uint32_t height = 1080;
+    // 0 x 0 automatically fits the active monitor (native in fullscreen, clamped in windowed).
+    std::uint32_t width = 0;
+    std::uint32_t height = 0;
     bool resizable = true;
-    bool borderless_fullscreen = false;
+    WindowMode window_mode = WindowMode::BorderlessFullscreen;
+    bool borderless_fullscreen = true;
 };
 
 // Opaque event hook so UI backends can observe native platform events without
@@ -122,12 +134,22 @@ public:
 
     [[nodiscard]] virtual Extent2D framebuffer_extent() const = 0;
     [[nodiscard]] virtual Extent2D window_extent() const = 0;
+    [[nodiscard]] virtual Extent2D native_display_extent() const { return framebuffer_extent(); }
+    [[nodiscard]] virtual std::vector<DisplayResolution> available_resolutions() const {
+        return {};
+    }
     [[nodiscard]] virtual float display_scale() const = 0;
     [[nodiscard]] virtual bool is_minimized() const = 0;
     [[nodiscard]] virtual bool is_focused() const = 0;
     virtual void focus_window() {}
 
     virtual Status set_borderless_fullscreen(bool enabled) = 0;
+    virtual Status apply_display_settings(WindowMode mode, std::uint32_t width,
+                                          std::uint32_t height) {
+        (void)width;
+        (void)height;
+        return set_borderless_fullscreen(mode != WindowMode::Windowed);
+    }
     [[nodiscard]] virtual std::uint64_t now_ns() const = 0;
 
     // Opaque Vulkan surface bridge: avoids exposing <vulkan/vulkan.h> or OS window handles here.

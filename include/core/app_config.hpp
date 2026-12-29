@@ -97,10 +97,18 @@ enum class PresentMode : std::uint8_t {
     Fifo,
 };
 
+enum class WindowMode : std::uint8_t {
+    Windowed = 0,
+    BorderlessFullscreen = 1, // "Windowed Fullscreen" (native desktop resolution)
+    ExclusiveFullscreen = 2,  // True exclusive fullscreen display mode
+};
+
 struct VideoConfig {
-    std::uint32_t width = 1920;
-    std::uint32_t height = 1080;
-    bool borderless_fullscreen = false;
+    // 0 x 0 means Auto (native desktop resolution in fullscreen, screen-fitted size in windowed).
+    std::uint32_t width = 0;
+    std::uint32_t height = 0;
+    WindowMode window_mode = WindowMode::BorderlessFullscreen;
+    bool borderless_fullscreen = true; // Kept in sync with window_mode for backwards compatibility
     PresentMode present_mode = PresentMode::Immediate;
     std::uint32_t max_fps = 0; // 0 = uncapped
     std::uint32_t msaa_samples = 4;

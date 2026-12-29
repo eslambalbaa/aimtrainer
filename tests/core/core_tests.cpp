@@ -270,8 +270,10 @@ TEST_CASE("application config defaults match the contract header") {
     CHECK(config.aim.fov_mode == aim::FovMode::Horizontal16x9);
     CHECK(feq(aim::kMaxPitchRad, radians(89.0f), 1.0e-5f));
     CHECK(feq(aim::kCmPerInch, 2.54f));
-    CHECK(config.video.width == 1920u);
-    CHECK(config.video.height == 1080u);
+    CHECK(config.video.width == 0u);
+    CHECK(config.video.height == 0u);
+    CHECK(config.video.window_mode == aim::WindowMode::BorderlessFullscreen);
+    CHECK(config.video.borderless_fullscreen);
     CHECK(config.active_profile == "default");
     CHECK(config.stats_dir == "user_data/stats");
 }

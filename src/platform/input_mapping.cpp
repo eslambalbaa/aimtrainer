@@ -48,6 +48,10 @@ Key map_sdl_keycode(std::uint32_t sdl_keycode) noexcept {
         return Key::LeftShift;
     case SDLK_LCTRL:
         return Key::LeftCtrl;
+    case SDLK_LALT:
+        return Key::LeftAlt;
+    case SDLK_RALT:
+        return Key::RightAlt;
     case SDLK_UP:
         return Key::Up;
     case SDLK_DOWN:
@@ -100,6 +104,10 @@ Key map_sdl_scancode(std::uint32_t sdl_scancode) noexcept {
         return Key::LeftShift;
     case SDL_SCANCODE_LCTRL:
         return Key::LeftCtrl;
+    case SDL_SCANCODE_LALT:
+        return Key::LeftAlt;
+    case SDL_SCANCODE_RALT:
+        return Key::RightAlt;
     case SDL_SCANCODE_UP:
         return Key::Up;
     case SDL_SCANCODE_DOWN:

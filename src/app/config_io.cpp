@@ -64,6 +64,28 @@ CrosshairStyle crosshair_style_from_string(const std::string& s) {
     return CrosshairStyle::Cross;
 }
 
+std::string window_mode_to_string(WindowMode mode) {
+    switch (mode) {
+    case WindowMode::Windowed:
+        return "windowed";
+    case WindowMode::BorderlessFullscreen:
+        return "borderless_fullscreen";
+    case WindowMode::ExclusiveFullscreen:
+        return "fullscreen";
+    }
+    return "borderless_fullscreen";
+}
+
+WindowMode window_mode_from_string(const std::string& s) {
+    if (s == "windowed") {
+        return WindowMode::Windowed;
+    }
+    if (s == "fullscreen" || s == "exclusive_fullscreen") {
+        return WindowMode::ExclusiveFullscreen;
+    }
+    return WindowMode::BorderlessFullscreen;
+}
+
 std::string present_mode_to_string(PresentMode mode) {
     switch (mode) {
     case PresentMode::Immediate:
@@ -160,8 +182,15 @@ void sanitize_app_config(AppConfig& out_config) noexcept {
         sanitize_finite(out_config.audio.miss_volume, defaults.audio.miss_volume, 0.0f, 2.0f);
     out_config.audio.ui_volume =
         sanitize_finite(out_config.audio.ui_volume, defaults.audio.ui_volume, 0.0f, 2.0f);
-    out_config.video.width = std::clamp(out_config.video.width, 640u, 7680u);
-    out_config.video.height = std::clamp(out_config.video.height, 480u, 4320u);
+    if (out_config.video.width == 0u || out_config.video.height == 0u) {
+        out_config.video.width = 0u;
+        out_config.video.height = 0u;
+    } else {
+        out_config.video.width = std::clamp(out_config.video.width, 640u, 7680u);
+        out_config.video.height = std::clamp(out_config.video.height, 480u, 4320u);
+    }
+    out_config.video.borderless_fullscreen =
+        (out_config.video.window_mode == WindowMode::BorderlessFullscreen);
     if (out_config.video.max_fps > 0u) {
         out_config.video.max_fps = std::clamp(out_config.video.max_fps, 30u, 2000u);
     }
@@ -253,7 +282,18 @@ Status load_app_config(const std::filesystem::path& path, AppConfig& out_config)
             const Json& v = root["video"];
             read_u32_opt(v, "width", out_config.video.width);
             read_u32_opt(v, "height", out_config.video.height);
-            read_opt(v, "borderless_fullscreen", out_config.video.borderless_fullscreen);
+            if (v.contains("window_mode") && v["window_mode"].is_string()) {
+                out_config.video.window_mode =
+                    window_mode_from_string(v["window_mode"].get<std::string>());
+                out_config.video.borderless_fullscreen =
+                    (out_config.video.window_mode == WindowMode::BorderlessFullscreen);
+            } else if (v.contains("borderless_fullscreen") &&
+                       v["borderless_fullscreen"].is_boolean()) {
+                out_config.video.borderless_fullscreen = v["borderless_fullscreen"].get<bool>();
+                out_config.video.window_mode = out_config.video.borderless_fullscreen
+                                                   ? WindowMode::BorderlessFullscreen
+                                                   : WindowMode::Windowed;
+            }
             if (v.contains("present_mode") && v["present_mode"].is_string()) {
                 out_config.video.present_mode =
                     present_mode_from_string(v["present_mode"].get<std::string>());
@@ -342,6 +382,7 @@ Status save_app_config(const std::filesystem::path& path, const AppConfig& input
          {
              {"width", config.video.width},
              {"height", config.video.height},
+             {"window_mode", window_mode_to_string(config.video.window_mode)},
              {"borderless_fullscreen", config.video.borderless_fullscreen},
              {"present_mode", present_mode_to_string(config.video.present_mode)},
              {"max_fps", config.video.max_fps},

@@ -37,6 +37,8 @@ TEST_CASE("SDL keycode and mouse button mapping covers contract enums") {
     CHECK(map_sdl_keycode(SDLK_F11) == Key::F11);
     CHECK(map_sdl_keycode(SDLK_LSHIFT) == Key::LeftShift);
     CHECK(map_sdl_keycode(SDLK_LCTRL) == Key::LeftCtrl);
+    CHECK(map_sdl_keycode(SDLK_LALT) == Key::LeftAlt);
+    CHECK(map_sdl_keycode(SDLK_RALT) == Key::RightAlt);
     CHECK(map_sdl_keycode(SDLK_UP) == Key::Up);
     CHECK(map_sdl_keycode(SDLK_DOWN) == Key::Down);
     CHECK(map_sdl_keycode(SDLK_LEFT) == Key::Left);
@@ -48,6 +50,8 @@ TEST_CASE("SDL keycode and mouse button mapping covers contract enums") {
     CHECK(map_sdl_scancode(SDL_SCANCODE_W) == Key::W);
     CHECK(map_sdl_scancode(SDL_SCANCODE_ESCAPE) == Key::Escape);
     CHECK(map_sdl_scancode(SDL_SCANCODE_F11) == Key::F11);
+    CHECK(map_sdl_scancode(SDL_SCANCODE_LALT) == Key::LeftAlt);
+    CHECK(map_sdl_scancode(SDL_SCANCODE_RALT) == Key::RightAlt);
     CHECK(map_sdl_scancode(SDL_SCANCODE_Z) == Key::Unknown);
 
     CHECK(map_sdl_mouse_button(SDL_BUTTON_LEFT) == MouseButton::Left);
@@ -152,4 +156,43 @@ TEST_CASE("Platform now_ns progresses monotonically without requiring a window")
     CHECK(!platform->set_relative_mouse_mode(true).ok());
     void* surface = nullptr;
     CHECK(!platform->create_vulkan_surface(nullptr, &surface).ok());
+}
+
+TEST_CASE("Platform enumerates display resolutions and switches window modes") {
+    auto platform = create_platform();
+    REQUIRE(platform != nullptr);
+
+    WindowDesc desc;
+    desc.title = "aimtrainer_display_test";
+    desc.width = 0u;
+    desc.height = 0u;
+    desc.window_mode = WindowMode::Windowed;
+    desc.borderless_fullscreen = false;
+    Status init_st = platform->initialize(desc);
+    if (!init_st.ok()) {
+        // Headless CI without display server: skip live window assertions cleanly.
+        return;
+    }
+
+    const Extent2D native = platform->native_display_extent();
+    CHECK(native.valid());
+
+    const auto resolutions = platform->available_resolutions();
+    REQUIRE(!resolutions.empty());
+    bool found_native = false;
+    for (const DisplayResolution& r : resolutions) {
+        CHECK(r.width >= 800u);
+        CHECK(r.height >= 600u);
+        if (r.native) {
+            found_native = true;
+        }
+    }
+    CHECK(found_native);
+
+    CHECK(platform->apply_display_settings(WindowMode::Windowed, 1280u, 720u).ok());
+    CHECK(platform->framebuffer_extent().valid());
+    CHECK(platform->apply_display_settings(WindowMode::BorderlessFullscreen, 0u, 0u).ok());
+    CHECK(platform->framebuffer_extent().valid());
+    CHECK(platform->apply_display_settings(WindowMode::Windowed, 1280u, 720u).ok());
+    platform->shutdown();
 }

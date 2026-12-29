@@ -6,6 +6,9 @@
 #include <SDL3/SDL_vulkan.h>
 #include <vulkan/vulkan.h>
 
+#include <algorithm>
+#include <array>
+#include <cmath>
 #include <memory>
 #include <string>
 #include <utility>
@@ -50,16 +53,34 @@ public:
         if (desc.resizable) {
             flags |= SDL_WINDOW_RESIZABLE;
         }
-        if (desc.borderless_fullscreen) {
-            flags |= SDL_WINDOW_FULLSCREEN;
-        }
 
-        window_.reset(SDL_CreateWindow(desc.title.c_str(), static_cast<int>(desc.width),
-                                       static_cast<int>(desc.height), flags));
+        const SDL_DisplayID primary_display = SDL_GetPrimaryDisplay();
+        const Extent2D initial_win =
+            compute_fitted_window_size(primary_display, desc.width, desc.height);
+
+        window_.reset(SDL_CreateWindow(desc.title.c_str(), static_cast<int>(initial_win.width),
+                                       static_cast<int>(initial_win.height), flags));
         if (!window_) {
             const std::string err = SDL_GetError();
             shutdown();
             return Status::error(ErrorCode::PlatformError, "SDL_CreateWindow failed: " + err);
+        }
+
+        if (primary_display != 0) {
+            SDL_SetWindowPosition(
+                window_.get(), static_cast<int>(SDL_WINDOWPOS_CENTERED_DISPLAY(primary_display)),
+                static_cast<int>(SDL_WINDOWPOS_CENTERED_DISPLAY(primary_display)));
+        }
+
+        const WindowMode target_mode = desc.window_mode;
+        if (target_mode != WindowMode::Windowed) {
+            Status fs_st = apply_display_settings(target_mode, desc.width, desc.height);
+            if (!fs_st.ok()) {
+                shutdown();
+                return fs_st;
+            }
+        } else {
+            SDL_SyncWindow(window_.get());
         }
 
         const SDL_WindowFlags current_flags = SDL_GetWindowFlags(window_.get());
@@ -206,6 +227,117 @@ public:
                 h > 0 ? static_cast<std::uint32_t>(h) : 0u};
     }
 
+    [[nodiscard]] Extent2D native_display_extent() const override {
+        const SDL_DisplayID display_id = active_display_id();
+        if (display_id != 0) {
+            if (const SDL_DisplayMode* desktop = SDL_GetDesktopDisplayMode(display_id);
+                desktop != nullptr && desktop->w > 0 && desktop->h > 0) {
+                const double density = desktop->pixel_density > 0.0f
+                                           ? static_cast<double>(desktop->pixel_density)
+                                           : 1.0;
+                return {
+                    static_cast<std::uint32_t>(
+                        std::lround(static_cast<double>(desktop->w) * density)),
+                    static_cast<std::uint32_t>(
+                        std::lround(static_cast<double>(desktop->h) * density)),
+                };
+            }
+        }
+        const Extent2D fb = framebuffer_extent();
+        return fb.valid() ? fb : Extent2D{1920u, 1080u};
+    }
+
+    [[nodiscard]] std::vector<DisplayResolution> available_resolutions() const override {
+        std::vector<DisplayResolution> out;
+        const SDL_DisplayID display_id = active_display_id();
+        const Extent2D native = native_display_extent();
+        float desktop_hz = 60.0f;
+
+        if (display_id != 0) {
+            if (const SDL_DisplayMode* desktop = SDL_GetDesktopDisplayMode(display_id);
+                desktop != nullptr && desktop->refresh_rate > 0.0f) {
+                desktop_hz = desktop->refresh_rate;
+            }
+        }
+
+        auto upsert = [&](std::uint32_t w, std::uint32_t h, float hz) {
+            if (w < 800u || h < 600u) {
+                return;
+            }
+            for (DisplayResolution& existing : out) {
+                if (existing.width == w && existing.height == h) {
+                    existing.refresh_hz = std::max(existing.refresh_hz, hz);
+                    if (w == native.width && h == native.height) {
+                        existing.native = true;
+                    }
+                    return;
+                }
+            }
+            DisplayResolution entry;
+            entry.width = w;
+            entry.height = h;
+            entry.refresh_hz = hz;
+            entry.native = (w == native.width && h == native.height);
+            out.push_back(entry);
+        };
+
+        if (display_id != 0) {
+            int mode_count = 0;
+            SDL_DisplayMode** modes = SDL_GetFullscreenDisplayModes(display_id, &mode_count);
+            if (modes != nullptr) {
+                for (int i = 0; i < mode_count; ++i) {
+                    const SDL_DisplayMode* m = modes[i];
+                    if (m == nullptr || m->w <= 0 || m->h <= 0) {
+                        continue;
+                    }
+                    const double density =
+                        m->pixel_density > 0.0f ? static_cast<double>(m->pixel_density) : 1.0;
+                    const auto pw = static_cast<std::uint32_t>(
+                        std::lround(static_cast<double>(m->w) * density));
+                    const auto ph = static_cast<std::uint32_t>(
+                        std::lround(static_cast<double>(m->h) * density));
+                    upsert(pw, ph, m->refresh_rate > 0.0f ? m->refresh_rate : desktop_hz);
+                }
+                SDL_free(static_cast<void*>(modes));
+            }
+        }
+
+        upsert(native.width, native.height, desktop_hz);
+
+        // Ensure common 16:9 / 16:10 / 21:9 windowed presets that fit the monitor are selectable.
+        constexpr std::array<std::pair<std::uint32_t, std::uint32_t>, 8> kCommonPresets{{
+            {3840u, 2160u},
+            {2560u, 1440u},
+            {2560u, 1080u},
+            {1920u, 1200u},
+            {1920u, 1080u},
+            {1600u, 900u},
+            {1366u, 768u},
+            {1280u, 720u},
+        }};
+        for (const auto& [pw, ph] : kCommonPresets) {
+            if (pw <= native.width && ph <= native.height) {
+                upsert(pw, ph, desktop_hz);
+            }
+        }
+
+        std::sort(
+            out.begin(), out.end(), [](const DisplayResolution& a, const DisplayResolution& b) {
+                const std::uint64_t area_a =
+                    static_cast<std::uint64_t>(a.width) * static_cast<std::uint64_t>(a.height);
+                const std::uint64_t area_b =
+                    static_cast<std::uint64_t>(b.width) * static_cast<std::uint64_t>(b.height);
+                if (area_a != area_b) {
+                    return area_a > area_b;
+                }
+                if (a.width != b.width) {
+                    return a.width > b.width;
+                }
+                return a.height > b.height;
+            });
+        return out;
+    }
+
     [[nodiscard]] float display_scale() const override {
         if (!window_) {
             return 1.0f;
@@ -240,18 +372,92 @@ public:
     }
 
     Status set_borderless_fullscreen(bool enabled) override {
+        return apply_display_settings(
+            enabled ? WindowMode::BorderlessFullscreen : WindowMode::Windowed, 0u, 0u);
+    }
+
+    Status apply_display_settings(WindowMode mode, std::uint32_t width,
+                                  std::uint32_t height) override {
         if (!window_) {
             return Status::error(ErrorCode::PlatformError, "Window is not initialized");
         }
-        if (enabled && !SDL_SetWindowFullscreenMode(window_.get(), nullptr)) {
-            return Status::error(ErrorCode::PlatformError,
-                                 std::string("SDL_SetWindowFullscreenMode failed: ") +
-                                     SDL_GetError());
+
+        const SDL_DisplayID display_id = active_display_id();
+
+        if (mode == WindowMode::BorderlessFullscreen) {
+            if (!SDL_SetWindowFullscreenMode(window_.get(), nullptr)) {
+                return Status::error(ErrorCode::PlatformError,
+                                     std::string("SDL_SetWindowFullscreenMode failed: ") +
+                                         SDL_GetError());
+            }
+            if (!SDL_SetWindowFullscreen(window_.get(), true)) {
+                return Status::error(ErrorCode::PlatformError,
+                                     std::string("SDL_SetWindowFullscreen failed: ") +
+                                         SDL_GetError());
+            }
+            SDL_SyncWindow(window_.get());
+            return Status::ok_status();
         }
-        if (!SDL_SetWindowFullscreen(window_.get(), enabled)) {
-            return Status::error(ErrorCode::PlatformError,
-                                 std::string("SDL_SetWindowFullscreen failed: ") + SDL_GetError());
+
+        if (mode == WindowMode::ExclusiveFullscreen) {
+            const Extent2D native = native_display_extent();
+            const std::uint32_t req_w = (width > 0u && height > 0u) ? width : native.width;
+            const std::uint32_t req_h = (width > 0u && height > 0u) ? height : native.height;
+
+            double density = 1.0;
+            if (display_id != 0) {
+                if (const SDL_DisplayMode* desktop = SDL_GetDesktopDisplayMode(display_id);
+                    desktop != nullptr && desktop->pixel_density > 0.0f) {
+                    density = static_cast<double>(desktop->pixel_density);
+                }
+            }
+            const int query_w =
+                std::max(640, static_cast<int>(std::lround(static_cast<double>(req_w) / density)));
+            const int query_h =
+                std::max(480, static_cast<int>(std::lround(static_cast<double>(req_h) / density)));
+
+            SDL_DisplayMode closest{};
+            const bool found = (display_id != 0) &&
+                               SDL_GetClosestFullscreenDisplayMode(display_id, query_w, query_h,
+                                                                   0.0f, true, &closest);
+
+            if (!SDL_SetWindowFullscreenMode(window_.get(), found ? &closest : nullptr)) {
+                return Status::error(ErrorCode::PlatformError,
+                                     std::string("SDL_SetWindowFullscreenMode failed: ") +
+                                         SDL_GetError());
+            }
+            if (!SDL_SetWindowFullscreen(window_.get(), true)) {
+                return Status::error(ErrorCode::PlatformError,
+                                     std::string("SDL_SetWindowFullscreen failed: ") +
+                                         SDL_GetError());
+            }
+            SDL_SyncWindow(window_.get());
+            return Status::ok_status();
         }
+
+        // WindowMode::Windowed
+        if ((SDL_GetWindowFlags(window_.get()) & SDL_WINDOW_FULLSCREEN) != 0) {
+            if (!SDL_SetWindowFullscreen(window_.get(), false)) {
+                return Status::error(ErrorCode::PlatformError,
+                                     std::string("SDL_SetWindowFullscreen(false) failed: ") +
+                                         SDL_GetError());
+            }
+            SDL_SyncWindow(window_.get());
+        }
+        if ((SDL_GetWindowFlags(window_.get()) & SDL_WINDOW_MAXIMIZED) != 0) {
+            SDL_RestoreWindow(window_.get());
+            SDL_SyncWindow(window_.get());
+        }
+
+        const Extent2D target = compute_fitted_window_size(display_id, width, height);
+        SDL_SetWindowSize(window_.get(), static_cast<int>(target.width),
+                          static_cast<int>(target.height));
+        if (display_id != 0) {
+            SDL_SetWindowPosition(window_.get(),
+                                  static_cast<int>(SDL_WINDOWPOS_CENTERED_DISPLAY(display_id)),
+                                  static_cast<int>(SDL_WINDOWPOS_CENTERED_DISPLAY(display_id)));
+        }
+        SDL_SyncWindow(window_.get());
         return Status::ok_status();
     }
 
@@ -296,6 +502,57 @@ public:
     void set_raw_event_hook(RawPlatformEventHook hook) override { event_hook_ = std::move(hook); }
 
 private:
+    [[nodiscard]] SDL_DisplayID active_display_id() const noexcept {
+        if (window_) {
+            if (const SDL_DisplayID id = SDL_GetDisplayForWindow(window_.get()); id != 0) {
+                return id;
+            }
+        }
+        return SDL_GetPrimaryDisplay();
+    }
+
+    [[nodiscard]] Extent2D compute_fitted_window_size(SDL_DisplayID display_id, std::uint32_t req_w,
+                                                      std::uint32_t req_h) const noexcept {
+        int max_w = 1920;
+        int max_h = 1040;
+        float density = 1.0f;
+
+        if (display_id != 0) {
+            if (const SDL_DisplayMode* desktop = SDL_GetDesktopDisplayMode(display_id);
+                desktop != nullptr && desktop->pixel_density > 0.0f) {
+                density = desktop->pixel_density;
+            }
+            SDL_Rect usable{};
+            if (SDL_GetDisplayUsableBounds(display_id, &usable) && usable.w >= 640 &&
+                usable.h >= 480) {
+                max_w = usable.w;
+                // Reserve ~36px for the OS titlebar/frame so window edges stay reachable.
+                max_h = std::max(480, usable.h - 36);
+            }
+        }
+
+        if (req_w == 0u || req_h == 0u) {
+            if (max_w >= 2000 && max_h >= 1120) {
+                return {1920u, 1080u};
+            }
+            if (max_w >= 1660 && max_h >= 940) {
+                return {1600u, 900u};
+            }
+            if (max_w >= 1340 && max_h >= 760) {
+                return {1280u, 720u};
+            }
+            return {static_cast<std::uint32_t>(std::max(640, max_w - 40)),
+                    static_cast<std::uint32_t>(std::max(480, max_h - 40))};
+        }
+
+        const int logical_w = static_cast<int>(
+            std::lround(static_cast<double>(req_w) / static_cast<double>(density)));
+        const int logical_h = static_cast<int>(
+            std::lround(static_cast<double>(req_h) / static_cast<double>(density)));
+        return {static_cast<std::uint32_t>(std::clamp(logical_w, 640, max_w)),
+                static_cast<std::uint32_t>(std::clamp(logical_h, 480, max_h))};
+    }
+
     bool sdl_initialized_ = false;
     bool relative_mouse_mode_ = false;
     bool raw_mouse_input_ = true;

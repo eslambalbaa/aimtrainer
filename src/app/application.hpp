@@ -111,6 +111,9 @@ private:
     std::optional<PlaylistDefinition> active_playlist_;
 
     Extent2D last_extent_{};
+    Extent2D native_display_extent_{};
+    std::vector<DisplayResolution> available_resolutions_;
+    WindowMode last_fullscreen_mode_ = WindowMode::BorderlessFullscreen;
     std::uint64_t last_swapchain_gen_ = 0;
     bool relative_mouse_active_ = false;
     std::uint32_t resume_grace_frames_ = 0;
