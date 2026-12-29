@@ -108,4 +108,7 @@ TEST_CASE("Timer formatting and aim sensitivity helper readouts") {
     CHECK(mode_label(ScenarioMode::Switching) == "Switching");
     CHECK(fov_mode_label(FovMode::Horizontal16x9) == "Horizontal (16:9)");
     CHECK(present_mode_label(PresentMode::Immediate) == "Immediate (Uncapped / Lowest Latency)");
+    CHECK(window_mode_label(WindowMode::Windowed) == "Windowed");
+    CHECK(window_mode_label(WindowMode::BorderlessFullscreen) == "Windowed Fullscreen");
+    CHECK(window_mode_label(WindowMode::ExclusiveFullscreen) == "Fullscreen");
 }

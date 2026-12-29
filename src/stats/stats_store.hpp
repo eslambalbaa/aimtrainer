@@ -21,6 +21,7 @@ public:
     query_recent_runs(std::size_t max_count = 50) const override;
     [[nodiscard]] ScenarioAggregateStats
     aggregate_for_scenario(std::string_view scenario_id) const override;
+    [[nodiscard]] std::uint64_t revision() const override { return revision_; }
 
     Status export_csv(const std::filesystem::path& output_path) const override;
 
@@ -28,6 +29,7 @@ private:
     std::filesystem::path storage_dir_;
     // Insertion order is chronological: runs are appended to runs.jsonl and loaded in file order.
     std::vector<RunSummary> runs_;
+    std::uint64_t revision_ = 0;
     bool initialized_ = false;
 };
 

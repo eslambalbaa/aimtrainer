@@ -21,6 +21,10 @@ aimtrainer_apply_strict_warnings(aimtrainer_app_config)
 
 add_executable(aimtrainer
     resource_locator.hpp
+    scene_asset_cache.hpp
+    scene_asset_cache.cpp
+    scene_builder.hpp
+    scene_builder.cpp
     application.hpp
     application.cpp
     main.cpp
@@ -45,7 +49,6 @@ target_link_libraries(aimtrainer
         aimtrainer::audio
         aimtrainer::stats
         aimtrainer::ui
-        aimtrainer::json
 )
 
 aimtrainer_apply_strict_warnings(aimtrainer)

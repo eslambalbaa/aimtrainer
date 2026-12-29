@@ -158,6 +158,11 @@ public:
         if (backend_) {
             backend_->shutdown();
         }
+        reusable_vk_frame_.lighting.point_lights.clear();
+        reusable_vk_frame_.world_instances.clear();
+        reusable_vk_frame_.entity_instances.clear();
+        reusable_vk_frame_.overlay_instances.clear();
+        reusable_vk_frame_.has_overlay_view_proj = false;
         platform_ = nullptr;
     }
 
@@ -267,7 +272,12 @@ public:
     }
 
     Status render_frame(const SceneFrame& frame) override {
-        vkforge::FrameDesc vk_frame;
+        vkforge::FrameDesc& vk_frame = reusable_vk_frame_;
+        vk_frame.lighting.point_lights.clear();
+        vk_frame.world_instances.clear();
+        vk_frame.entity_instances.clear();
+        vk_frame.overlay_instances.clear();
+        vk_frame.has_overlay_view_proj = false;
 
         math::mat4 proj = frame.camera.proj_matrix_infinite_reverse_z();
         if (frame.enable_taa_jitter && platform_ != nullptr) {
@@ -352,6 +362,7 @@ private:
     std::unique_ptr<vkforge::Renderer> backend_;
     IPlatform* platform_ = nullptr;
     std::uint64_t frame_counter_ = 0;
+    vkforge::FrameDesc reusable_vk_frame_;
 };
 
 } // namespace

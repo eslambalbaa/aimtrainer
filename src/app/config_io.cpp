@@ -1,5 +1,7 @@
 #include "config_io.hpp"
 
+#include "core/content_catalog.hpp"
+
 #include <nlohmann/json.hpp>
 
 #include <algorithm>
@@ -196,18 +198,10 @@ void sanitize_app_config(AppConfig& out_config) noexcept {
     }
     out_config.video.viewmodel_fov_deg = sanitize_finite(
         out_config.video.viewmodel_fov_deg, defaults.video.viewmodel_fov_deg, 45.0f, 90.0f);
-    if (out_config.video.viewmodel_weapon != "rifle" &&
-        out_config.video.viewmodel_weapon != "pistol" &&
-        out_config.video.viewmodel_weapon != "minimal") {
+    if (!is_valid_weapon_id(out_config.video.viewmodel_weapon)) {
         out_config.video.viewmodel_weapon = defaults.video.viewmodel_weapon;
     }
-    if (out_config.video.selected_arena != "auto" &&
-        out_config.video.selected_arena != "shooting_range" &&
-        out_config.video.selected_arena != "desert_courtyard" &&
-        out_config.video.selected_arena != "sky_colosseum" &&
-        out_config.video.selected_arena != "warehouse" &&
-        out_config.video.selected_arena != "cyber_lab" &&
-        out_config.video.selected_arena != "minimal") {
+    if (!is_valid_arena_selection(out_config.video.selected_arena)) {
         out_config.video.selected_arena = defaults.video.selected_arena;
     }
     if (out_config.video.msaa_samples != 1u && out_config.video.msaa_samples != 2u &&

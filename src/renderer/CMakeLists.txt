@@ -4,7 +4,6 @@ aimtrainer_require_vulkan()
 add_custom_target(aimtrainer_shaders DEPENDS vkforge_shaders)
 
 add_library(aimtrainer_renderer STATIC
-    gpu_types.hpp
     vulkan_renderer.cpp
 )
 add_library(aimtrainer::renderer ALIAS aimtrainer_renderer)
@@ -15,8 +14,8 @@ target_include_directories(aimtrainer_renderer PRIVATE "${CMAKE_CURRENT_SOURCE_D
 target_link_libraries(aimtrainer_renderer
     PUBLIC
         aimtrainer::core
-        vkforge::vkforge
     PRIVATE
+        vkforge::vkforge
         aimtrainer::vulkan
 )
 

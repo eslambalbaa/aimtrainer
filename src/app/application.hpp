@@ -14,13 +14,15 @@
 
 #include "frame_pacer.hpp"
 #include "resource_locator.hpp"
+#include "scene_asset_cache.hpp"
+#include "scene_builder.hpp"
 
 #include <cstdint>
 #include <memory>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
-#include <unordered_map>
 #include <vector>
 
 namespace aim::app {
@@ -42,42 +44,29 @@ public:
     void shutdown();
 
 private:
-    struct UploadedModelPart {
-        MeshHandle mesh;
-        MaterialHandle material;
-        // True for untextured geometric target parts tinted by scenario color; false for
-        // textured realistic models (e.g. tactical soldier) or dark frame joints.
-        bool apply_target_tint = true;
-        bool has_albedo_texture = false;
-    };
-
     struct ToastEntry {
         std::string text;
         float remaining_s = 4.0f;
     };
 
-    Status load_initial_assets();
     void bind_audio_cues();
-    std::vector<UploadedModelPart> upload_model_asset(const ModelAsset& model,
-                                                      bool target_tint_rules = false);
-    void ensure_scenario_mesh_assets(const ScenarioDefinition& scenario);
-
     std::string resolve_arena_id(const ScenarioDefinition* scenario) const;
-    void ensure_arena_loaded(std::string_view arena_id);
-    EnvironmentLighting lighting_for_arena(std::string_view arena_id) const;
 
     void pause_run();
     void resume_from_pause();
+    void enter_in_game_hud(bool suppress_next_fire, std::uint32_t grace_frames = 6u);
+    bool sync_framebuffer_and_swapchain();
+    UiFrameState build_ui_frame_state(const FrameTiming& timing, const RendererStats& rstats,
+                                      const RunSummary* post_run,
+                                      std::span<const std::string> toasts) const;
     bool select_and_start_scenario(std::string_view scenario_id, bool start_immediately);
     void start_playlist(std::string_view playlist_id);
     void advance_playlist();
     void handle_ui_actions(const std::vector<UiAction>& actions);
-    void apply_updated_config(const AppConfig& next_cfg, bool save_immediately = false);
-    void flush_config_to_disk();
+    Status apply_updated_config(const AppConfig& next_cfg, bool save_immediately = false);
+    Status flush_config_to_disk();
     void poll_hot_reload(float dt_seconds);
     void push_toast(std::string message);
-
-    SceneFrame build_scene_frame() const;
     void render_startup_frame();
 
     RuntimePaths paths_;
@@ -97,14 +86,8 @@ private:
     std::unique_ptr<IStatsStore> stats_store_;
     std::unique_ptr<FramePacer> frame_pacer_;
 
-    std::unordered_map<std::string, std::vector<UploadedModelPart>> arena_cache_;
-    std::string active_arena_id_ = "shooting_range";
-    std::unordered_map<std::string, std::vector<UploadedModelPart>> viewmodel_models_;
-    std::vector<UploadedModelPart> sphere_target_parts_;
-    std::vector<UploadedModelPart> capsule_target_parts_;
-    MaterialHandle target_material_;
-    std::unordered_map<std::string, std::vector<UploadedModelPart>> custom_target_models_;
-    std::unordered_map<std::uint32_t, std::vector<UploadedModelPart>> custom_models_by_handle_;
+    SceneAssetCache scene_assets_;
+    SceneBuilder scene_builder_;
 
     std::vector<ScenarioDefinition> scenarios_;
     std::vector<PlaylistDefinition> playlists_;
@@ -129,14 +112,6 @@ private:
     std::optional<std::string> cli_original_arena_;
     std::optional<std::string> cli_original_weapon_;
     std::optional<bool> cli_original_vm_enabled_;
-
-    // First-person weapon viewmodel dynamics.
-    float elapsed_s_ = 0.0f;
-    float vm_recoil_ = 0.0f;
-    float vm_muzzle_flash_ = 0.0f;
-    float vm_sway_x_ = 0.0f;
-    float vm_sway_y_ = 0.0f;
-    float vm_reload_tilt_ = 0.0f;
 
     std::vector<ToastEntry> toasts_;
 };

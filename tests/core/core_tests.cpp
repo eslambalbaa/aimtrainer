@@ -1,5 +1,6 @@
 #define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
 #include "core/app_config.hpp"
+#include "core/content_catalog.hpp"
 #include "core/i_simulation.hpp"
 #include "core/result.hpp"
 #include "core/types.hpp"
@@ -325,4 +326,41 @@ TEST_CASE("RunSummary defaults are a zeroed clicking run") {
     CHECK(run.epoch_seconds == 0ULL);
     CHECK(feq(static_cast<float>(run.final_score), 0.0f));
     CHECK_FALSE(run.completed_full_duration);
+}
+
+TEST_CASE("Content catalog arena and weapon lookups round-trip consistently") {
+    CHECK(aim::is_valid_arena_selection(aim::kAutoArenaId));
+    CHECK_FALSE(aim::is_valid_arena_selection("nonexistent_arena"));
+
+    for (const aim::ArenaSpecInfo& spec : aim::kArenaCatalog) {
+        CHECK(aim::is_valid_arena_selection(spec.id));
+        REQUIRE(aim::find_arena_spec(spec.id) == &spec);
+        CHECK(&aim::arena_spec_or_default(spec.id) == &spec);
+        const std::string asset_path = std::string("models/") + spec.glb_filename;
+        CHECK(aim::arena_id_from_asset_path(asset_path) == spec.id);
+        const aim::EnvironmentLighting lighting = spec.build_lighting();
+        CHECK(lighting.point_lights.size() == spec.point_light_count);
+    }
+
+    CHECK(std::string_view(aim::arena_spec_or_default("unknown").id) == aim::kDefaultArenaId);
+    CHECK(aim::arena_id_from_asset_path("models/unknown_map.glb") == aim::kDefaultArenaId);
+    CHECK(aim::arena_spec_or_default("minimal").uses_procedural_grid("ArenaWallMat"));
+    CHECK(aim::arena_spec_or_default("minimal").uses_procedural_grid("ArenaFloorMat"));
+    CHECK(aim::arena_spec_or_default("cyber_lab").uses_procedural_grid("ArenaFloorMat"));
+    CHECK_FALSE(aim::arena_spec_or_default("cyber_lab").uses_procedural_grid("ArenaWallMat"));
+    CHECK_FALSE(aim::arena_spec_or_default("shooting_range").uses_procedural_grid("ArenaFloorMat"));
+
+    CHECK_FALSE(aim::is_valid_weapon_id("none"));
+    CHECK_FALSE(aim::is_valid_weapon_id("unknown_weapon"));
+    for (const aim::WeaponSpecInfo& spec : aim::kWeaponCatalog) {
+        CHECK(aim::is_valid_weapon_id(spec.id));
+        REQUIRE(aim::find_weapon_spec(spec.id) == &spec);
+        CHECK(&aim::weapon_spec_or_default(spec.id) == &spec);
+        CHECK(spec.scale > 0.0f);
+    }
+    CHECK(std::string_view(aim::weapon_spec_or_default("unknown").id) == aim::kDefaultWeaponId);
+
+    CHECK(aim::window_mode_label(aim::WindowMode::Windowed) == "Windowed");
+    CHECK(aim::window_mode_label(aim::WindowMode::BorderlessFullscreen) == "Windowed Fullscreen");
+    CHECK(aim::window_mode_label(aim::WindowMode::ExclusiveFullscreen) == "Fullscreen");
 }

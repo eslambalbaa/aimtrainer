@@ -1,6 +1,7 @@
 #pragma once
 
 #include "core/app_config.hpp"
+#include "core/content_catalog.hpp"
 #include "core/i_scenario.hpp"
 #include "math/vk_math.hpp"
 
@@ -64,6 +65,8 @@ inline std::string_view present_mode_label(PresentMode mode) noexcept {
     }
     return "Immediate";
 }
+
+using aim::window_mode_label;
 
 inline bool contains_case_insensitive(std::string_view haystack, std::string_view needle) noexcept {
     if (needle.empty()) {

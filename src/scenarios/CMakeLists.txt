@@ -2,6 +2,10 @@ aimtrainer_require_json()
 
 add_library(aimtrainer_scenarios STATIC
     movement.cpp
+    scenario_schema.hpp
+    scenario_schema.cpp
+    scenario_parser.hpp
+    scenario_parser.cpp
     scenario_repository.cpp
 )
 add_library(aimtrainer::scenarios ALIAS aimtrainer_scenarios)

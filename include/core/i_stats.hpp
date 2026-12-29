@@ -42,6 +42,9 @@ public:
     [[nodiscard]] virtual ScenarioAggregateStats
     aggregate_for_scenario(std::string_view scenario_id) const = 0;
 
+    // Monotonically incremented on initialize() and record_run() for UI cache invalidation.
+    [[nodiscard]] virtual std::uint64_t revision() const { return 0; }
+
     virtual Status export_csv(const std::filesystem::path& output_path) const = 0;
 };
 

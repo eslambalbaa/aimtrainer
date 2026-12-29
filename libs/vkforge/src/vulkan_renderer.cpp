@@ -768,11 +768,18 @@ public:
         }
 
         if (capture_buf.valid()) {
-            (void)vkWaitForFences(device_, 1, &fs.in_flight, VK_TRUE, UINT64_MAX);
-            write_bmp_from_swapchain(pending_capture_path_, capture_buf.mapped(),
-                                     swapchain_extent_.width, swapchain_extent_.height,
-                                     swapchain_format_);
+            const VkResult wait_res =
+                vkWaitForFences(device_, 1, &fs.in_flight, VK_TRUE, UINT64_MAX);
+            if (wait_res == VK_SUCCESS) {
+                write_bmp_from_swapchain(pending_capture_path_, capture_buf.mapped(),
+                                         swapchain_extent_.width, swapchain_extent_.height,
+                                         swapchain_format_);
+            }
             pending_capture_path_.clear();
+            if (wait_res != VK_SUCCESS) {
+                return Status::error(ErrorCode::GraphicsError,
+                                     "vkWaitForFences failed during frame capture");
+            }
         }
 
         VkPresentInfoKHR present{};
@@ -787,7 +794,10 @@ public:
         if (present_res == VK_ERROR_OUT_OF_DATE_KHR || present_res == VK_SUBOPTIMAL_KHR ||
             acquire_res == VK_SUBOPTIMAL_KHR) {
             if (surface_provider_.framebuffer_extent) {
-                (void)recreate_swapchain(surface_provider_.framebuffer_extent());
+                if (Status rec_st = recreate_swapchain(surface_provider_.framebuffer_extent());
+                    !rec_st.ok()) {
+                    return rec_st;
+                }
             }
         } else if (present_res != VK_SUCCESS) {
             return Status::error(ErrorCode::GraphicsError, "vkQueuePresentKHR failed");

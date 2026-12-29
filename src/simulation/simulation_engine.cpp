@@ -509,6 +509,54 @@ private:
         reload_timer_s_ = weapon.reload_time_s;
     }
 
+    enum class ShotResult : std::uint8_t {
+        EmptyMagazine = 0,
+        Fired,
+        FiredAndReloading,
+    };
+
+    ShotResult execute_weapon_shot(SimEvent::Type hit_ev_type, SimEvent::Type miss_ev_type,
+                                   std::vector<SimEvent>& out_events) {
+        const WeaponProfile& weapon = scenario_->weapon;
+        if (weapon.magazine_size > 0u) {
+            if (metrics_.ammo_in_magazine == 0u) {
+                start_reload();
+                return ShotResult::EmptyMagazine;
+            }
+            --metrics_.ammo_in_magazine;
+        }
+
+        ++metrics_.shots_fired;
+        SimEvent shot_ev;
+        shot_ev.type = SimEvent::Type::ShotFired;
+        out_events.push_back(shot_ev);
+
+        const math::Ray ray{
+            camera_.position,
+            apply_cone_spread(camera_.forward(), weapon.spread_rad, rng_),
+        };
+        const auto hit = sim::raycast_targets(ray, snapshots_, snapshot_mesh_keys_, mesh_table_);
+        if (hit.has_value()) {
+            ++metrics_.shots_hit;
+            ++metrics_.current_streak;
+            metrics_.best_streak = std::max(metrics_.best_streak, metrics_.current_streak);
+            apply_damage_to_target(hit->index, hit->world_pos, weapon.damage_per_hit, hit_ev_type,
+                                   out_events);
+            sync_snapshots();
+        } else {
+            metrics_.current_streak = 0;
+            SimEvent miss_ev;
+            miss_ev.type = miss_ev_type;
+            out_events.push_back(miss_ev);
+        }
+
+        if (weapon.magazine_size > 0u && metrics_.ammo_in_magazine == 0u) {
+            start_reload();
+            return ShotResult::FiredAndReloading;
+        }
+        return ShotResult::Fired;
+    }
+
     void process_tracking_step(float dt, const InputSnapshot& input,
                                std::vector<SimEvent>& out_events) {
         if (dt <= 0.0f) {
@@ -538,42 +586,9 @@ private:
         int tick_budget = 64;
         while (tracking_tick_accum_s_ >= tick_interval && tick_budget-- > 0) {
             tracking_tick_accum_s_ -= tick_interval;
-            if (weapon.magazine_size > 0u) {
-                if (metrics_.ammo_in_magazine == 0u) {
-                    start_reload();
-                    break;
-                }
-                --metrics_.ammo_in_magazine;
-            }
-
-            ++metrics_.shots_fired;
-            SimEvent shot_ev;
-            shot_ev.type = SimEvent::Type::ShotFired;
-            out_events.push_back(shot_ev);
-
-            const math::Ray ray{
-                camera_.position,
-                apply_cone_spread(camera_.forward(), weapon.spread_rad, rng_),
-            };
-            const auto hit =
-                sim::raycast_targets(ray, snapshots_, snapshot_mesh_keys_, mesh_table_);
-            if (hit.has_value()) {
-                ++metrics_.shots_hit;
-                ++metrics_.current_streak;
-                metrics_.best_streak = std::max(metrics_.best_streak, metrics_.current_streak);
-
-                apply_damage_to_target(hit->index, hit->world_pos, weapon.damage_per_hit,
-                                       SimEvent::Type::TrackingTickHit, out_events);
-                sync_snapshots();
-            } else {
-                metrics_.current_streak = 0;
-                SimEvent miss_ev;
-                miss_ev.type = SimEvent::Type::TrackingTickMiss;
-                out_events.push_back(miss_ev);
-            }
-
-            if (weapon.magazine_size > 0u && metrics_.ammo_in_magazine == 0u) {
-                start_reload();
+            if (execute_weapon_shot(SimEvent::Type::TrackingTickHit,
+                                    SimEvent::Type::TrackingTickMiss,
+                                    out_events) != ShotResult::Fired) {
                 break;
             }
         }
@@ -595,47 +610,14 @@ private:
         const float shot_interval = 1.0f / std::max(weapon.fire_rate_hz, 0.1f);
         int shot_budget = auto_fire ? 8 : 1;
         while (fire_cooldown_s_ <= 0.0f && shot_budget-- > 0) {
-            if (weapon.magazine_size > 0u) {
-                if (metrics_.ammo_in_magazine == 0u) {
-                    start_reload();
-                    return;
-                }
-                --metrics_.ammo_in_magazine;
-            }
-
-            // Preserve sub-frame cooldown carry-over for auto fire so DPS is frame-rate invariant.
-            fire_cooldown_s_ = auto_fire ? (fire_cooldown_s_ + shot_interval) : shot_interval;
-            ++metrics_.shots_fired;
-
-            SimEvent shot_ev;
-            shot_ev.type = SimEvent::Type::ShotFired;
-            out_events.push_back(shot_ev);
-
-            const math::Ray ray{
-                camera_.position,
-                apply_cone_spread(camera_.forward(), weapon.spread_rad, rng_),
-            };
-            const auto hit =
-                sim::raycast_targets(ray, snapshots_, snapshot_mesh_keys_, mesh_table_);
-            if (hit.has_value()) {
-                ++metrics_.shots_hit;
-                ++metrics_.current_streak;
-                metrics_.best_streak = std::max(metrics_.best_streak, metrics_.current_streak);
-                apply_damage_to_target(hit->index, hit->world_pos, weapon.damage_per_hit,
-                                       SimEvent::Type::TargetHit, out_events);
-                sync_snapshots();
-            } else {
-                metrics_.current_streak = 0;
-                SimEvent miss_ev;
-                miss_ev.type = SimEvent::Type::ShotMissed;
-                out_events.push_back(miss_ev);
-            }
-
-            if (weapon.magazine_size > 0u && metrics_.ammo_in_magazine == 0u) {
-                start_reload();
+            const ShotResult res = execute_weapon_shot(SimEvent::Type::TargetHit,
+                                                       SimEvent::Type::ShotMissed, out_events);
+            if (res == ShotResult::EmptyMagazine) {
                 return;
             }
-            if (!auto_fire) {
+            // Preserve sub-frame cooldown carry-over for auto fire so DPS is frame-rate invariant.
+            fire_cooldown_s_ = auto_fire ? (fire_cooldown_s_ + shot_interval) : shot_interval;
+            if (res == ShotResult::FiredAndReloading || !auto_fire) {
                 break;
             }
         }
@@ -743,9 +725,11 @@ private:
             const TargetEntity& e = entities_[i];
             const TargetArchetype& arch = scenario_->targets[e.archetype_index];
 
-            TargetSnapshot snap;
+            TargetSnapshot& snap = snapshots_[i];
             snap.id = e.id;
-            snap.archetype_id = arch.id;
+            if (snap.archetype_id != arch.id) {
+                snap.archetype_id = arch.id;
+            }
             snap.transform.position = e.kinematics.position;
             snap.transform.rotation = e.kinematics.rotation;
             if (arch.shape == HitShapeType::Mesh) {
@@ -761,14 +745,16 @@ private:
             snap.max_hp = e.max_hp;
             snap.color = arch.color;
             snap.hit_flash = e.hit_flash;
+            snap.mesh_override = MeshHandle{};
             if (!e.mesh_asset.empty()) {
                 if (const auto it = mesh_table_.find(e.mesh_asset); it != mesh_table_.end()) {
                     snap.mesh_override = it->second.visual_mesh;
                 }
             }
 
-            snapshots_[i] = std::move(snap);
-            snapshot_mesh_keys_[i] = e.mesh_asset;
+            if (snapshot_mesh_keys_[i] != e.mesh_asset) {
+                snapshot_mesh_keys_[i] = e.mesh_asset;
+            }
         }
     }
 

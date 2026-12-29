@@ -240,6 +240,7 @@ Status StatsStore::initialize(const std::filesystem::path& storage_dir) {
     storage_dir_ = storage_dir;
     runs_ = std::move(loaded);
     initialized_ = true;
+    ++revision_;
     return Status::ok_status();
 }
 
@@ -275,6 +276,7 @@ Status StatsStore::record_run(const RunSummary& summary) {
     }
 
     runs_.push_back(summary);
+    ++revision_;
     return Status::ok_status();
 }
 

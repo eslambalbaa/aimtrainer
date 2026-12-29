@@ -24,7 +24,6 @@ option(AIMTRAINER_FETCH_GLSLANG "Build Khronos glslang locally if no SPIR-V comp
 
 list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/cmake")
 include(CompilerWarnings)
-include(Shaders)
 
 # First-party header-only contracts + SIMD math library.
 add_library(aimtrainer_core INTERFACE)

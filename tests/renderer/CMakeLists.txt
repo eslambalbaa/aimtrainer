@@ -7,13 +7,14 @@ add_executable(aimtrainer_renderer_tests
 
 add_dependencies(aimtrainer_renderer_tests aimtrainer_shaders)
 
-target_include_directories(aimtrainer_renderer_tests PRIVATE "${CMAKE_SOURCE_DIR}/src/renderer")
+target_include_directories(aimtrainer_renderer_tests PRIVATE "${CMAKE_SOURCE_DIR}/libs/vkforge/src")
 target_compile_definitions(aimtrainer_renderer_tests PRIVATE
     AIMTRAINER_SHADER_DIR="${CMAKE_BINARY_DIR}/shaders"
 )
 target_link_libraries(aimtrainer_renderer_tests
     PRIVATE
         aimtrainer::renderer
+        vkforge::vkforge
         aimtrainer::vulkan
         aimtrainer::doctest
 )
