@@ -21,4 +21,8 @@ target_link_libraries(aimtrainer_platform
         Vulkan::Headers
 )
 
+if(WIN32)
+    target_link_libraries(aimtrainer_platform PRIVATE dwmapi user32)
+endif()
+
 aimtrainer_apply_strict_warnings(aimtrainer_platform)

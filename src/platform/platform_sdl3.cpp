@@ -6,6 +6,20 @@
 #include <SDL3/SDL_vulkan.h>
 #include <vulkan/vulkan.h>
 
+#ifdef _WIN32
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+// windows.h must precede dwmapi.h on MinGW/Windows SDK headers.
+// clang-format off
+#include <windows.h>
+#include <dwmapi.h>
+// clang-format on
+#endif
+
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -35,6 +49,63 @@ void apply_raw_mouse_hints(bool raw_mouse_input) noexcept {
     SDL_SetHint(SDL_HINT_MOUSE_RELATIVE_MODE_CENTER, "1");
 }
 
+bool apply_win32_window_chrome(SDL_Window* window) noexcept {
+#ifdef _WIN32
+    constexpr int kAppIconResourceId = 101;
+    void* raw_hwnd = SDL_GetPointerProperty(SDL_GetWindowProperties(window),
+                                            SDL_PROP_WINDOW_WIN32_HWND_POINTER, nullptr);
+    if (raw_hwnd == nullptr) {
+        return false;
+    }
+    auto hwnd = static_cast<HWND>(raw_hwnd);
+
+#ifdef DWMWA_USE_IMMERSIVE_DARK_MODE
+    const BOOL dark_mode = TRUE;
+    (void)DwmSetWindowAttribute(hwnd, DWMWA_USE_IMMERSIVE_DARK_MODE, &dark_mode, sizeof(dark_mode));
+#endif
+#ifdef DWMWA_CAPTION_COLOR
+    const COLORREF caption_color = RGB(11, 14, 21);
+    (void)DwmSetWindowAttribute(hwnd, DWMWA_CAPTION_COLOR, &caption_color, sizeof(caption_color));
+#endif
+#ifdef DWMWA_BORDER_COLOR
+    const COLORREF border_color = RGB(43, 56, 77);
+    (void)DwmSetWindowAttribute(hwnd, DWMWA_BORDER_COLOR, &border_color, sizeof(border_color));
+#endif
+
+    const HINSTANCE hinst = GetModuleHandleW(nullptr);
+    const HANDLE big_icon = LoadImageW(hinst, MAKEINTRESOURCEW(kAppIconResourceId), IMAGE_ICON,
+                                       GetSystemMetrics(SM_CXICON), GetSystemMetrics(SM_CYICON),
+                                       LR_DEFAULTCOLOR | LR_SHARED);
+    const HANDLE small_icon = LoadImageW(
+        hinst, MAKEINTRESOURCEW(kAppIconResourceId), IMAGE_ICON, GetSystemMetrics(SM_CXSMICON),
+        GetSystemMetrics(SM_CYSMICON), LR_DEFAULTCOLOR | LR_SHARED);
+    bool icon_loaded = false;
+    if (big_icon != nullptr) {
+        (void)SendMessageW(hwnd, WM_SETICON, ICON_BIG, reinterpret_cast<LPARAM>(big_icon));
+        icon_loaded = true;
+    }
+    if (small_icon != nullptr) {
+        (void)SendMessageW(hwnd, WM_SETICON, ICON_SMALL, reinterpret_cast<LPARAM>(small_icon));
+        icon_loaded = true;
+    }
+    return icon_loaded;
+#else
+    (void)window;
+    return false;
+#endif
+}
+
+void apply_sdl_window_icon(SDL_Window* window, const std::string& icon_path) noexcept {
+    if (window == nullptr || icon_path.empty()) {
+        return;
+    }
+    SDL_Surface* icon_surface = SDL_LoadBMP(icon_path.c_str());
+    if (icon_surface != nullptr) {
+        (void)SDL_SetWindowIcon(window, icon_surface);
+        SDL_DestroySurface(icon_surface);
+    }
+}
+
 class PlatformSdl3 final : public IPlatform {
 public:
     ~PlatformSdl3() override { shutdown(); }
@@ -53,10 +124,19 @@ public:
         if (desc.resizable) {
             flags |= SDL_WINDOW_RESIZABLE;
         }
+        if (desc.start_hidden) {
+            flags |= SDL_WINDOW_HIDDEN;
+        }
 
         const SDL_DisplayID primary_display = SDL_GetPrimaryDisplay();
-        const Extent2D initial_win =
-            compute_fitted_window_size(primary_display, desc.width, desc.height);
+        Extent2D initial_win = compute_fitted_window_size(primary_display, desc.width, desc.height);
+        if (desc.window_mode != WindowMode::Windowed && primary_display != 0) {
+            if (const SDL_DisplayMode* desktop = SDL_GetDesktopDisplayMode(primary_display);
+                desktop != nullptr && desktop->w > 0 && desktop->h > 0) {
+                initial_win = {static_cast<std::uint32_t>(desktop->w),
+                               static_cast<std::uint32_t>(desktop->h)};
+            }
+        }
 
         window_.reset(SDL_CreateWindow(desc.title.c_str(), static_cast<int>(initial_win.width),
                                        static_cast<int>(initial_win.height), flags));
@@ -64,6 +144,10 @@ public:
             const std::string err = SDL_GetError();
             shutdown();
             return Status::error(ErrorCode::PlatformError, "SDL_CreateWindow failed: " + err);
+        }
+
+        if (!apply_win32_window_chrome(window_.get())) {
+            apply_sdl_window_icon(window_.get(), desc.icon_path);
         }
 
         if (primary_display != 0) {
@@ -79,7 +163,7 @@ public:
                 shutdown();
                 return fs_st;
             }
-        } else {
+        } else if (!desc.start_hidden) {
             SDL_SyncWindow(window_.get());
         }
 
@@ -365,10 +449,24 @@ public:
     }
 
     void focus_window() override {
-        if (window_) {
+        if (window_ && (SDL_GetWindowFlags(window_.get()) & SDL_WINDOW_HIDDEN) == 0) {
             SDL_RaiseWindow(window_.get());
             focused_ = (SDL_GetWindowFlags(window_.get()) & SDL_WINDOW_INPUT_FOCUS) != 0;
         }
+    }
+
+    void show_window() override {
+        if (!window_) {
+            return;
+        }
+        if ((SDL_GetWindowFlags(window_.get()) & SDL_WINDOW_HIDDEN) != 0) {
+            SDL_ShowWindow(window_.get());
+            SDL_SyncWindow(window_.get());
+        }
+        SDL_RaiseWindow(window_.get());
+        const SDL_WindowFlags current_flags = SDL_GetWindowFlags(window_.get());
+        focused_ = (current_flags & SDL_WINDOW_INPUT_FOCUS) != 0;
+        minimized_ = (current_flags & SDL_WINDOW_MINIMIZED) != 0;
     }
 
     Status set_borderless_fullscreen(bool enabled) override {

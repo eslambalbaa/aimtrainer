@@ -110,6 +110,8 @@ struct WindowDesc {
     bool resizable = true;
     WindowMode window_mode = WindowMode::BorderlessFullscreen;
     bool borderless_fullscreen = true;
+    bool start_hidden = false;
+    std::string icon_path;
 };
 
 // Opaque event hook so UI backends can observe native platform events without
@@ -142,6 +144,7 @@ public:
     [[nodiscard]] virtual bool is_minimized() const = 0;
     [[nodiscard]] virtual bool is_focused() const = 0;
     virtual void focus_window() {}
+    virtual void show_window() {}
 
     virtual Status set_borderless_fullscreen(bool enabled) = 0;
     virtual Status apply_display_settings(WindowMode mode, std::uint32_t width,

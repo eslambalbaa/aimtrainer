@@ -3,7 +3,7 @@
 
 function(aimtrainer_apply_strict_warnings target_name)
     if(MSVC)
-        target_compile_options(${target_name} PRIVATE
+        set(_aimtrainer_msvc_warnings
             /W4
             /permissive-
             /Zc:__cplusplus
@@ -25,11 +25,16 @@ function(aimtrainer_apply_strict_warnings target_name)
             /w14906
             /w14928
         )
+        target_compile_options(${target_name} PRIVATE
+            "$<$<COMPILE_LANGUAGE:C,CXX>:${_aimtrainer_msvc_warnings}>"
+        )
         if(AIMTRAINER_WARNINGS_AS_ERRORS)
-            target_compile_options(${target_name} PRIVATE /WX)
+            target_compile_options(${target_name} PRIVATE
+                "$<$<COMPILE_LANGUAGE:C,CXX>:/WX>"
+            )
         endif()
     else()
-        target_compile_options(${target_name} PRIVATE
+        set(_aimtrainer_gnu_warnings
             -Wall
             -Wextra
             -Wpedantic
@@ -44,8 +49,13 @@ function(aimtrainer_apply_strict_warnings target_name)
             -Wformat=2
             -Wimplicit-fallthrough
         )
+        target_compile_options(${target_name} PRIVATE
+            "$<$<COMPILE_LANGUAGE:C,CXX>:${_aimtrainer_gnu_warnings}>"
+        )
         if(AIMTRAINER_WARNINGS_AS_ERRORS)
-            target_compile_options(${target_name} PRIVATE -Werror)
+            target_compile_options(${target_name} PRIVATE
+                "$<$<COMPILE_LANGUAGE:C,CXX>:-Werror>"
+            )
         endif()
     endif()
 endfunction()

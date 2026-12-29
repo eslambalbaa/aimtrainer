@@ -8,7 +8,6 @@
 #include <cstddef>
 #include <iostream>
 #include <string_view>
-#include <thread>
 #include <utility>
 
 namespace aim::app {
@@ -163,6 +162,8 @@ Status Application::initialize(const RuntimePaths& paths, const LaunchOptions& o
     win_desc.window_mode = config_.video.window_mode;
     win_desc.borderless_fullscreen =
         (config_.video.window_mode == WindowMode::BorderlessFullscreen);
+    win_desc.start_hidden = true;
+    win_desc.icon_path = (paths_.assets_dir / "icons" / "aimtrainer.bmp").string();
     if (Status st = platform_->initialize(win_desc); !st.ok()) {
         return st;
     }
@@ -178,7 +179,11 @@ Status Application::initialize(const RuntimePaths& paths, const LaunchOptions& o
     RendererConfig rcfg;
     rcfg.present_mode = config_.video.present_mode;
     rcfg.msaa_samples = config_.video.msaa_samples;
+#ifdef NDEBUG
+    rcfg.enable_validation_layers = false;
+#else
     rcfg.enable_validation_layers = true;
+#endif
     rcfg.frames_in_flight = 2;
     rcfg.shader_dir = paths_.shader_dir;
     if (Status st = renderer_->initialize(*platform_, rcfg); !st.ok()) {
@@ -237,6 +242,7 @@ Status Application::initialize(const RuntimePaths& paths, const LaunchOptions& o
         select_and_start_scenario(scenarios_.front().id, false);
     }
 
+    frame_pacer_ = std::make_unique<FramePacer>();
     initialized_ = true;
     running_ = true;
     return Status::ok_status();
@@ -1014,22 +1020,75 @@ SceneFrame Application::build_scene_frame() const {
     return frame;
 }
 
-void Application::pace_frame(std::uint64_t frame_start_ns) const {
-    if (config_.video.max_fps == 0u) {
+void Application::render_startup_frame() {
+    if (!ui_ || !renderer_ || !platform_ || !simulation_) {
         return;
     }
-    const double target_ns = 1.0e9 / static_cast<double>(config_.video.max_fps);
-    const std::uint64_t target_end_ns = frame_start_ns + static_cast<std::uint64_t>(target_ns);
-    std::uint64_t now = platform_->now_ns();
-    if (now >= target_end_ns) {
-        return;
+
+    const auto draw_once = [&]() {
+        if (platform_->is_minimized()) {
+            return;
+        }
+        const FrameTiming timing{};
+        const RendererStats rstats = renderer_->stats();
+        const auto last_summary = simulation_->last_run_summary();
+        std::vector<std::string> empty_toasts;
+        std::vector<UiAction> discard_actions;
+
+        UiFrameState ui_state;
+        ui_state.screen = screen_;
+        ui_state.timing = &timing;
+        ui_state.renderer_stats = &rstats;
+        ui_state.live_metrics = &simulation_->metrics();
+        ui_state.active_scenario = simulation_->active_scenario();
+        ui_state.post_run_summary = last_summary.has_value() ? &(*last_summary) : nullptr;
+        ui_state.playlist_state = &playlist_state_;
+        ui_state.scenarios = scenarios_;
+        ui_state.playlists = playlists_;
+        ui_state.config = &config_;
+        ui_state.stats_store = stats_store_.get();
+        ui_state.toast_messages = empty_toasts;
+        ui_state.available_resolutions = available_resolutions_;
+        ui_state.current_framebuffer_extent = last_extent_;
+        ui_state.native_display_extent = native_display_extent_;
+        ui_state.hitmarker_alpha = hitmarker_alpha_;
+        ui_state.hitmarker_kill = hitmarker_kill_;
+
+        ui_->begin_frame();
+        ui_->build_frame(ui_state, discard_actions);
+        ui_->end_frame();
+
+        const SceneFrame scene = build_scene_frame();
+        (void)renderer_->render_frame(scene);
+        renderer_->wait_idle();
+    };
+
+    // Render frame 0 while hidden so the window reveals with a complete frame instead of flashing.
+    draw_once();
+    platform_->show_window();
+
+    const Extent2D fb_extent = platform_->framebuffer_extent();
+    const bool extent_changed = fb_extent.valid() && fb_extent != last_extent_;
+    if (extent_changed) {
+        last_extent_ = fb_extent;
+        (void)renderer_->on_resize(fb_extent);
+        simulation_->set_viewport_aspect(fb_extent.aspect_ratio());
     }
-    const std::uint64_t remaining_ns = target_end_ns - now;
-    if (remaining_ns > 2'000'000ull) {
-        std::this_thread::sleep_for(std::chrono::nanoseconds(remaining_ns - 1'500'000ull));
+
+    const std::uint64_t sc_gen = renderer_->swapchain_generation();
+    const bool sc_changed = (sc_gen != last_swapchain_gen_);
+    if (sc_changed) {
+        last_swapchain_gen_ = sc_gen;
+        ui_->on_swapchain_recreated(renderer_->ui_vulkan_context());
     }
-    while (platform_->now_ns() < target_end_ns) {
-        std::this_thread::yield();
+
+    if (extent_changed || sc_changed) {
+        draw_once();
+    }
+
+    if (screen_ == UiScreen::InGameHud) {
+        platform_->focus_window();
+        resume_grace_frames_ = 6;
     }
 }
 
@@ -1038,6 +1097,9 @@ int Application::run() {
         return 1;
     }
 
+    render_startup_frame();
+
+    const auto loop_start_tp = std::chrono::steady_clock::now();
     const std::uint64_t start_ns = platform_->now_ns();
     std::uint64_t prev_ns = start_ns;
     std::uint64_t frame_index = 0;
@@ -1048,6 +1110,7 @@ int Application::run() {
     std::vector<std::string> toast_strings;
 
     while (running_) {
+        const auto frame_start_tp = std::chrono::steady_clock::now();
         const std::uint64_t now_ns = platform_->now_ns();
         const std::uint64_t delta_ns = now_ns >= prev_ns ? (now_ns - prev_ns) : 0ull;
         const double raw_dt_s = static_cast<double>(delta_ns) * 1.0e-9;
@@ -1301,12 +1364,30 @@ int Application::run() {
         }
 
         ++frame_index;
+        if (frame_pacer_) {
+            frame_pacer_->pace(frame_start_tp, config_.video.max_fps);
+        }
         if (options_.smoke_test_frames > 0u && frame_index >= options_.smoke_test_frames) {
+            const double elapsed_ms = std::chrono::duration<double, std::milli>(
+                                          std::chrono::steady_clock::now() - loop_start_tp)
+                                          .count();
+            const double avg_fps = elapsed_ms > 1.0e-3
+                                       ? (static_cast<double>(frame_index) / (elapsed_ms * 1.0e-3))
+                                       : 0.0;
+            const PresentMode active_pm = renderer_->stats().active_present_mode;
+            const char* pm_str = "immediate";
+            if (active_pm == PresentMode::Mailbox) {
+                pm_str = "mailbox";
+            } else if (active_pm == PresentMode::Fifo) {
+                pm_str = "fifo";
+            }
+            std::cout << "[smoke] frames=" << frame_index << " elapsed_ms=" << elapsed_ms
+                      << " avg_fps=" << avg_fps << " max_fps=" << config_.video.max_fps
+                      << " present_mode=" << pm_str << "\n";
+            std::cout.flush();
             running_ = false;
             break;
         }
-
-        pace_frame(now_ns);
     }
 
     return 0;
@@ -1325,6 +1406,7 @@ void Application::shutdown() {
     if (renderer_) {
         renderer_->wait_idle();
     }
+    frame_pacer_.reset();
     if (ui_) {
         ui_->shutdown();
         ui_.reset();

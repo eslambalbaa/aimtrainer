@@ -12,6 +12,7 @@
 #include "core/i_ui.hpp"
 #include "core/result.hpp"
 
+#include "frame_pacer.hpp"
 #include "resource_locator.hpp"
 
 #include <cstdint>
@@ -77,7 +78,7 @@ private:
     void push_toast(std::string message);
 
     SceneFrame build_scene_frame() const;
-    void pace_frame(std::uint64_t frame_start_ns) const;
+    void render_startup_frame();
 
     RuntimePaths paths_;
     LaunchOptions options_;
@@ -94,6 +95,7 @@ private:
     std::unique_ptr<IScenarioRepository> scenario_repo_;
     std::unique_ptr<ISimulation> simulation_;
     std::unique_ptr<IStatsStore> stats_store_;
+    std::unique_ptr<FramePacer> frame_pacer_;
 
     std::unordered_map<std::string, std::vector<UploadedModelPart>> arena_cache_;
     std::string active_arena_id_ = "shooting_range";

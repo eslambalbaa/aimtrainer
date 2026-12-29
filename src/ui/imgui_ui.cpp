@@ -752,25 +752,22 @@ private:
         const float sidebar_w = s(248.0f);
         ImGui::PushStyleColor(ImGuiCol_ChildBg, kPalette.sidebar_bg);
         ImGui::PushStyleVar(ImGuiStyleVar_ChildRounding, 0.0f);
+        ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(s(14.0f), s(14.0f)));
         if (ImGui::BeginChild("##Sidebar", ImVec2(sidebar_w, 0.0f), ImGuiChildFlags_Borders)) {
-            ImGui::Dummy(ImVec2(0.0f, s(10.0f)));
-            ImGui::Indent(s(16.0f));
+            ImGui::Dummy(ImVec2(0.0f, s(6.0f)));
 
             push_font_safe(font_heading_);
             ImGui::TextColored(kPalette.cyan, "AIMTRAINER");
             pop_font_safe(font_heading_);
-            ImGui::TextDisabled("VULKAN 1.3  |  RAW INPUT");
-            ImGui::Dummy(ImVec2(0.0f, s(14.0f)));
-            ImGui::Unindent(s(16.0f));
+            ImGui::Dummy(ImVec2(0.0f, s(12.0f)));
             ImGui::Separator();
             ImGui::Dummy(ImVec2(0.0f, s(10.0f)));
 
+            const float btn_w = std::max(1.0f, ImGui::GetContentRegionAvail().x);
             const auto nav_item = [&](const char* label, UiScreen screen) {
                 const bool active = (active_screen == screen);
-                const float inset = s(12.0f);
-                ImGui::Indent(inset);
                 const ImVec2 btn_pos = ImGui::GetCursorScreenPos();
-                const ImVec2 btn_sz(sidebar_w - 2.0f * inset, s(40.0f));
+                const ImVec2 btn_sz(btn_w, s(40.0f));
                 ImGui::PushStyleVar(ImGuiStyleVar_ButtonTextAlign, ImVec2(0.06f, 0.5f));
                 ImGui::PushStyleColor(ImGuiCol_Button, active ? with_alpha(kPalette.cyan, 0.20f)
                                                               : ImVec4(0.0f, 0.0f, 0.0f, 0.0f));
@@ -787,7 +784,6 @@ private:
                         ImVec2(btn_pos.x + std::max(3.0f, s(3.5f)), btn_pos.y + btn_sz.y - s(7.0f)),
                         to_u32(kPalette.cyan), 2.0f);
                 }
-                ImGui::Unindent(inset);
             };
 
             nav_item("Dashboard", UiScreen::MainMenu);
@@ -797,25 +793,28 @@ private:
 
             if (state.live_metrics != nullptr && state.live_metrics->phase == RunPhase::Paused) {
                 ImGui::Dummy(ImVec2(0.0f, s(10.0f)));
-                const float inset = s(12.0f);
-                ImGui::Indent(inset);
                 push_accent_button(kPalette.mint);
-                if (ImGui::Button("Resume Paused Drill",
-                                  ImVec2(sidebar_w - 2.0f * inset, s(38.0f)))) {
+                if (ImGui::Button("Resume Paused Drill", ImVec2(btn_w, s(38.0f)))) {
                     emit_simple(out, UiAction::Type::ResumeRun);
                 }
                 pop_accent_button();
-                ImGui::Unindent(inset);
             }
 
             // Pin active sensitivity summary & Quit at bottom of sidebar.
+            const float item_sp = ImGui::GetStyle().ItemSpacing.y;
+            const float pad_y = ImGui::GetStyle().WindowPadding.y;
+            const float mono_h =
+                font_mono_ != nullptr ? font_mono_->FontSize : ImGui::GetTextLineHeight();
+            float footer_h =
+                1.0f + item_sp + s(4.0f) + item_sp + s(4.0f) + item_sp + s(34.0f) + pad_y;
+            if (state.config != nullptr) {
+                footer_h += ImGui::GetTextLineHeight() + item_sp + mono_h + item_sp;
+            }
             const float footer_y =
-                std::max(ImGui::GetCursorPosY() + s(20.0f), ImGui::GetWindowHeight() - s(142.0f));
+                std::max(ImGui::GetCursorPosY() + s(12.0f), ImGui::GetWindowHeight() - footer_h);
             ImGui::SetCursorPosY(footer_y);
             ImGui::Separator();
-            ImGui::Dummy(ImVec2(0.0f, s(6.0f)));
-            const float foot_inset = s(14.0f);
-            ImGui::Indent(foot_inset);
+            ImGui::Dummy(ImVec2(0.0f, s(4.0f)));
             if (state.config != nullptr) {
                 ImGui::TextDisabled("ACTIVE PROFILE");
                 push_font_safe(font_mono_);
@@ -824,16 +823,15 @@ private:
                                    static_cast<double>(state.config->aim.fov_degrees));
                 pop_font_safe(font_mono_);
             }
-            ImGui::Dummy(ImVec2(0.0f, s(6.0f)));
+            ImGui::Dummy(ImVec2(0.0f, s(4.0f)));
             push_danger_button();
-            if (ImGui::Button("Quit Desktop", ImVec2(sidebar_w - 2.0f * foot_inset, s(34.0f)))) {
+            if (ImGui::Button("Quit Desktop", ImVec2(btn_w, s(34.0f)))) {
                 emit_simple(out, UiAction::Type::RequestQuit);
             }
             pop_danger_button();
-            ImGui::Unindent(foot_inset);
         }
         ImGui::EndChild();
-        ImGui::PopStyleVar();
+        ImGui::PopStyleVar(2);
         ImGui::PopStyleColor();
 
         ImGui::SameLine(0.0f, 0.0f);
@@ -911,9 +909,7 @@ private:
         push_font_safe(font_title_);
         ImGui::TextUnformatted("Training Dashboard");
         pop_font_safe(font_title_);
-        ImGui::TextDisabled(
-            "Uncapped Vulkan 1.3 (vkforge) pipeline with raw unaccelerated mouse input. Pick a "
-            "map, weapon, and drill.");
+        ImGui::TextDisabled("Pick a map, weapon, and drill to start training.");
         ImGui::Dummy(ImVec2(0.0f, s(8.0f)));
 
         // Quick Arena & Weapon Loadout bar right on the Dashboard (auto-sizes & wraps cleanly).

@@ -3,6 +3,8 @@ aimtrainer_require_json()
 add_library(aimtrainer_app_config STATIC
     config_io.hpp
     config_io.cpp
+    frame_pacer.hpp
+    frame_pacer.cpp
 )
 add_library(aimtrainer::app_config ALIAS aimtrainer_app_config)
 target_include_directories(aimtrainer_app_config PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
@@ -12,6 +14,9 @@ target_link_libraries(aimtrainer_app_config
     PRIVATE
         aimtrainer::json
 )
+if(WIN32)
+    target_link_libraries(aimtrainer_app_config PRIVATE winmm)
+endif()
 aimtrainer_apply_strict_warnings(aimtrainer_app_config)
 
 add_executable(aimtrainer
@@ -48,6 +53,13 @@ aimtrainer_apply_strict_warnings(aimtrainer)
 # Build as a native Windows GUI subsystem binary so launching aimtrainer.exe from Explorer
 # never opens a PowerShell or console window.
 if(WIN32)
+    set(AIMTRAINER_ICON_PATH "${CMAKE_SOURCE_DIR}/assets/icons/aimtrainer.ico")
+    configure_file(
+        "${CMAKE_CURRENT_SOURCE_DIR}/aimtrainer.rc.in"
+        "${CMAKE_CURRENT_BINARY_DIR}/aimtrainer.rc"
+        @ONLY
+    )
+    target_sources(aimtrainer PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/aimtrainer.rc")
     set_target_properties(aimtrainer PROPERTIES WIN32_EXECUTABLE TRUE)
     target_link_libraries(aimtrainer PRIVATE shell32 user32)
 endif()

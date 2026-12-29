@@ -7,9 +7,12 @@
 #include "core/i_stats.hpp"
 
 #include "config_io.hpp"
+#include "frame_pacer.hpp"
 
 #include <doctest/doctest.h>
 
+#include <array>
+#include <chrono>
 #include <cmath>
 #include <filesystem>
 #include <fstream>
@@ -191,4 +194,69 @@ TEST_CASE("End-to-end headless pipeline: scenarios + assets + simulation + audio
     CHECK(agg.best_score == doctest::Approx(sim->last_run_summary()->final_score));
 
     audio->shutdown();
+}
+
+TEST_CASE("FramePacer enforces target FPS caps, preserves 30 FPS floor, and leaves 0 uncapped") {
+    app::FramePacer pacer;
+    using Clock = app::FramePacer::Clock;
+
+    // Uncapped (max_fps == 0) returns immediately.
+    {
+        const auto t0 = Clock::now();
+        for (int i = 0; i < 20; ++i) {
+            pacer.pace(Clock::now(), 0u);
+        }
+        const double elapsed_ms =
+            std::chrono::duration<double, std::milli>(Clock::now() - t0).count();
+        CHECK(elapsed_ms < 10.0);
+    }
+
+    // Floor clamping: values below 30 clamp to 30 FPS (~33.33 ms per frame).
+    {
+        pacer.reset();
+        constexpr int kFrames = 6;
+        const auto t0 = Clock::now();
+        for (int i = 0; i < kFrames; ++i) {
+            const auto frame_start = Clock::now();
+            pacer.pace(frame_start, 10u);
+        }
+        const double elapsed_s = std::chrono::duration<double>(Clock::now() - t0).count();
+        const double avg_fps = static_cast<double>(kFrames) / elapsed_s;
+        CHECK(avg_fps >= 26.0);
+        CHECK(avg_fps <= 34.0);
+    }
+
+    // Capped targets hold accurately instead of snapping to ~60 FPS.
+    constexpr std::array<std::uint32_t, 5> kTargets{120u, 144u, 240u, 360u, 500u};
+    for (std::uint32_t target : kTargets) {
+        pacer.reset();
+        const int frames = target <= 144u ? 24 : 48;
+        const auto t0 = Clock::now();
+        for (int i = 0; i < frames; ++i) {
+            const auto frame_start = Clock::now();
+            pacer.pace(frame_start, target);
+        }
+        const double elapsed_s = std::chrono::duration<double>(Clock::now() - t0).count();
+        const double avg_fps = static_cast<double>(frames) / elapsed_s;
+        INFO("target_fps=" << target << " measured_fps=" << avg_fps);
+        CHECK(avg_fps > 65.0);
+        CHECK(avg_fps >= static_cast<double>(target) * 0.90);
+        CHECK(avg_fps <= static_cast<double>(target) * 1.10);
+    }
+
+    // Config round-trip with various max_fps values never forces PresentMode to Fifo.
+    const std::filesystem::path dir = temp_dir("config_present_mode");
+    const std::filesystem::path cfg_path = dir / "config.json";
+    for (PresentMode pm : {PresentMode::Immediate, PresentMode::Mailbox}) {
+        for (std::uint32_t fps : {0u, 120u, 144u, 240u, 360u, 500u}) {
+            AppConfig cfg;
+            cfg.video.present_mode = pm;
+            cfg.video.max_fps = fps;
+            REQUIRE(app::save_app_config(cfg_path, cfg).ok());
+            AppConfig reloaded;
+            REQUIRE(app::load_app_config(cfg_path, reloaded).ok());
+            CHECK(reloaded.video.present_mode == pm);
+            CHECK(reloaded.video.max_fps == fps);
+        }
+    }
 }
